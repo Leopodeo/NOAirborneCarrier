@@ -1,16 +1,68 @@
 # AC-91 Palisade
 
-**[Download the 1.3.0 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.3.0/NOAirborneCarrier-1.3.0.zip)** · [Release notes](https://github.com/Leopodeo/NOAirborneCarrier/releases/tag/v1.3.0) · [Report a bug](https://github.com/Leopodeo/NOAirborneCarrier/issues/new)
+**[Download the 1.3.0 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.3.0/NOAirborneCarrier-1.3.0.zip)** · [Pilot guide](#first-flight) · [More carriers to come](#more-carriers-to-come) · [Build from source](#build-from-source) · [Report a bug](https://github.com/Leopodeo/NOAirborneCarrier/issues/new)
 
-An eight-engine airborne carrier for Nuclear Option on Windows. The 268 m wing houses two independent hangars. Fly the carrier, send out escorts or fly from a moving AI patrol and return for service.
+![AC-91 Palisade on patrol above the clouds](Gallery/patrol.png)
+
+The **AC-91 Palisade** is the first aircraft in the Flying Carrier Mod for Nuclear Option. Fly a 268-metre, eight-engine carrier, launch escorts from its two independent hangars, or take the controls of a returning aircraft and catch a moving lift in mid-air.
 
 ## Quick install
 
-Use Nuclear Option 0.35.4 with BepInEx 5.4.23.4. Close the game, extract the release ZIP and merge its BepInEx folder into the Nuclear Option game folder. Download the named mod ZIP from Releases. GitHub’s automatic source archives only contain the project page and illustration.
+Use Nuclear Option 0.35.4 on Windows with BepInEx 5.4.23.4. Close the game, extract **NOAirborneCarrier-1.3.0.zip** and merge its BepInEx folder into the game directory. Choose the named mod ZIP under [Releases](https://github.com/Leopodeo/NOAirborneCarrier/releases). GitHub’s automatic source archives lack the flight assets.
 
-![Flying carriers at the same scale](Fleet-scale.png)
+**New in the 1.3.0 playtest** · Deploy All sends out the aircraft in one bay while keeping the doors open. After a single launch, the lift waits five seconds once it’s back in position. Ground starts now feature a rotating Palisade on the center screen and a fix for the placeholder HUD label. These changes are awaiting in-game feedback.
 
-Only Palisade is playable in this build. Breakwater, Skyrack and Haven are design studies.
+## Aboard Palisade
+
+| Flight deck and lift monitor | Folded fighters on the overhead rails |
+| --- | --- |
+| ![Cockpit with the live lift camera](Gallery/cockpit.png) | ![Aircraft stowed in the hangar](Gallery/hangar.png) |
+| **Plan the air wing in the mission editor** | **Launch escorts below the wing** |
+| ![Hangar editor](Gallery/editor.png) | ![Escorts separating from the carrier](Gallery/escort.png) |
+
+### Recover, rearm and fly again
+
+Approach from behind and below with gear up. Fly the HUD cues or use approach assist. The lift brings you inside for fuel and stores. When the ready cue appears, press your gear control to redeploy.
+
+| 01 · Follow the diamond | 02 · Catch the lift |
+| --- | --- |
+| ![Pilot on approach](Gallery/approach.png) | ![External view of the pickup](Gallery/hook.png) |
+| **03 · Ride into the bay** | **04 · Wait for service** |
+| ![Inside the port bay](Gallery/inside.png) | ![Pilot ready to redeploy](Gallery/ready.png) |
+
+![Fighter clearing the open bay](Gallery/release.png)
+
+## More carriers to come
+
+Palisade is the only playable carrier in this release. Three more are planned. These concept paintings show the different ways each design could carry aircraft. Dimensions and details may change.
+
+| [AC-76 Breakwater](Gallery/breakwater.png) | [AC-48 Skyrack](Gallery/skyrack.png) | [AC-62 Haven](Gallery/haven.png) |
+| --- | --- | --- |
+| ![Breakwater concept](Gallery/breakwater.png) | ![Skyrack concept](Gallery/skyrack.png) | ![Haven concept](Gallery/haven.png) |
+| A heavy transport with an internal hangar and a shared belly lift. | A twin-boom carrier with exposed fighter cradles. | A vertical-lift tender with a rooftop helicopter deck. |
+
+![All four carriers at the same scale](Fleet-scale.png)
+
+
+
+
+### Build from source
+
+The C# plugin source is in [Src](Src). Build with PowerShell 7.6 and a local Windows installation of Nuclear Option 0.35.4 with BepInEx 5.4.23.4. The build references the game and loader assemblies in that installation.
+
+1. Clone this repo and download the matching 1.3.0 playtest ZIP. Extract it to a separate directory.
+2. Copy the six files named Palisade.* from the extracted BepInEx/plugins/NOAirborneCarrier directory into Art. Keep the existing files in Art. The large textures and flight geometry ship with the release.
+3. From the repository root, run the following commands. Adjust the Steam path to match your installation.
+
+```powershell
+$game = 'C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option'
+& ./Tools/Build.ps1 -Game $game
+& ./Tools/VerifyResources.ps1
+```
+
+The Build folder contains the compiled plugin and six flight assets. To install, close the game and copy these seven files to BepInEx/plugins/NOAirborneCarrier. To regenerate the original startup turntable from the flight geometry, run Tools/BootTurntable.ps1 before compiling.
+
+
 
 ## First flight
 
@@ -137,3 +189,4 @@ The target is **Nuclear Option 0.35.4** with **BepInEx 5.4.23.4** installed. Clo
 Keep the plugin DLL and the six Palisade assets together in `BepInEx/plugins/NOAirborneCarrier`. The plugin loads its original artwork and uses equipment and controllers from the installed game. The installer verifies the payload and backs up files it replaces. To remove the mod, close the game and move its plugin folder outside BepInEx. Keep a separate copy of missions that contain this aircraft.
 
 **Singleplayer is the main target.** Private multiplayer is experimental and disabled by default. Version 1.3.0 uses private deck protocol 6. Update the host and all clients together. The new startup and batch launches have not been flight tested. On earlier builds, two instances on one PC verified a visiting pilot and a carrier captain on different clients, plus stowage, emergency lowering and a return with 85 ms of simulated latency and 0.5% packet loss. Separate PCs, live internet play and reconnecting mid-sortie remain unverified. Only enable `PrivateDeckLink` in a private game where the host and every participant use the same build and compatible mod lists. Keep the mod out of public and unmodded sessions.
+
