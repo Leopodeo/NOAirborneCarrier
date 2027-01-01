@@ -148,6 +148,9 @@ namespace AirborneCarrier
             ship.sponsor=PlayerById(m.sponsor);
             ship.magazine=m.ammo;ship.hostFuel=Clamp(m.available,0,500000);
             ship.cover=(m.flag&4)!=0;
+            ship.patrolMode=(PatrolMode)m.patrolMode;
+            CramBattery.Display(ship,m.guns);
+            LaserBattery.Mirror(ship,m.laserTarget,m.laserMode);
             if(!ship.plane.LocalSim)
             {
                 ship.ownerPower=(m.flag&128)==0;ship.SetGenerators((m.flag>>3)&15);

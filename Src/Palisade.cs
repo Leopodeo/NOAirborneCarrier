@@ -205,7 +205,9 @@ namespace AirborneCarrier
             StartupUpdate();
             PracticeStart();
             Watch();
+            PatrolUpdate();
             Defend();
+            CarrierFireTick();
             ShipUpdate();
             Controls();
             if(departure!=null&&(plane.disabled||plane.radarAlt>14||!departure.AircraftOnRunway(plane)))ReleaseRunway();

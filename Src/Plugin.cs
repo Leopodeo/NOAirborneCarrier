@@ -11,13 +11,13 @@ using NuclearOption.SavedMission;
 using Mirage;
 using U=UnityEngine.Object;
 
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
 [assembly: AssemblyTitle("NOAirborneCarrier — AC-91 Palisade")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("PalisadeChecks")]
 
 namespace AirborneCarrier
 {
-    [BepInPlugin("no.airbornecarrier.palisade","NOAirborneCarrier","1.3.0")]
+    [BepInPlugin("no.airbornecarrier.palisade","NOAirborneCarrier","1.4.1")]
     public sealed class Plugin:BaseUnityPlugin
     {
         internal const string Key="AC91_Palisade";
@@ -58,6 +58,7 @@ namespace AirborneCarrier
             RunwayManifest.Install(Hooks);
             MapLaunch.Install(Hooks);
             Hands.Install(Hooks);
+            Vls.Install(Hooks);
             PalisadeAudio.Install(Hooks);
             HudCleanup.Install(Hooks);
             Startup.Install(Hooks);
@@ -130,7 +131,8 @@ namespace AirborneCarrier
                     definition.RichPresenceOverride="";
                     definition.code="AC-91";
                     definition.bogeyName="Airborne carrier";
-                    definition.description="Eight-engine airborne carrier. Two configurable hangars support folded fighters and multiple rows of drones. Use long, open runways. Approach a friendly lift from behind and below with gear up. Hold Alt to operate the cockpit.";
+                    definition.roleIdentity=new RoleIdentity{antiAir=1f,antiSurface=1f,antiRadar=1f,antiMissile=1f};
+                    definition.description="Twin hangars, 64 vertical launch cells, automatic laser and four rotary guns. Armored center section. Air start at small fields. Approach a friendly lift from behind and below with gear up. Hold Alt to operate the cockpit.";
                     definition.length=149.53f;definition.width=268;definition.height=31.66f;
                     definition.spawnOffset=new Vector3(0,13.89f,0);definition.restRotation=Vector3.zero;
                     definition.radarSize=134;definition.visibleRange=23000;definition.value=475;

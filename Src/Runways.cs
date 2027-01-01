@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using TMPro;
 using HarmonyLib;
 using NuclearOption.SavedMission;
+using NuclearOption.UIStyleSystem;
 using NuclearOption.Networking;
 
 namespace AirborneCarrier
@@ -17,6 +18,9 @@ namespace AirborneCarrier
             h.Patch(AccessTools.Method(typeof(Airbase),"GetAvailableAircraft"),postfix:new HarmonyMethod(typeof(Runways),nameof(Available)));
             h.Patch(AccessTools.Method(typeof(Airbase),"CanSpawnAircraft"),postfix:new HarmonyMethod(typeof(Runways),nameof(Eligible)));
             h.Patch(AccessTools.Method(typeof(Airbase),"TrySpawnAircraft"),prefix:new HarmonyMethod(typeof(Runways),nameof(Launch)));
+            h.Patch(AccessTools.Method(typeof(AirbaseMapIcon),"ClickIcon"),postfix:new HarmonyMethod(typeof(Runways),nameof(SelectStrip)));
+            h.Patch(AccessTools.Method(typeof(AirbaseMapIcon),"GetInfoText"),postfix:new HarmonyMethod(typeof(Runways),nameof(StripInfo)));
+            h.Patch(AccessTools.Method(typeof(AirbaseMapIcon),"GetColor"),postfix:new HarmonyMethod(typeof(Runways),nameof(StripColor)));
             h.Patch(AccessTools.Method(typeof(Airbase.Runway),"AircraftDistanceFromRunway"),postfix:new HarmonyMethod(typeof(Runways),nameof(Track)));
             // Mirage routes local and remote purchases to the same server handler.
             var buy=AccessTools.GetDeclaredMethods(typeof(Player)).FirstOrDefault(m=>m.Name.StartsWith("UserCode_CmdPurchaseAirframe_",StringComparison.Ordinal));
@@ -77,11 +81,11 @@ namespace AirborneCarrier
             Native.Set(cam,"fixedTarget",false);
             Native.Set(cam,"target",a.transform);
             // A traffic hold must not put this visual-only model back in a small hangar.
-            if(Locate(___airbase,out var start,out var rotation,out _,out _,true))
+            if(Locate(___airbase,out var start,out var rotation,out var previewStrip,out _,true))
             {
                 var axis=rotation*Vector3.forward;
                 var show=start+axis*265;
-                if(Survey(show-Vector3.up*Plugin.Type.spawnOffset.y,out var hit))show=hit.point+Vector3.up*Plugin.Type.spawnOffset.y;
+                if(previewStrip!=null&&Survey(show-Vector3.up*Plugin.Type.spawnOffset.y,out var hit))show=hit.point+Vector3.up*Plugin.Type.spawnOffset.y;
                 a.rb.position=show;a.rb.rotation=rotation;
                 a.transform.SetPositionAndRotation(show,rotation);
                 proxy.position=show;
@@ -101,7 +105,7 @@ namespace AirborneCarrier
                 if(!open&&(ready||advisory==null))Plugin.InfoLine("Runway hold / "+reason+" / "+LastObstruction);
                 ready=open;
                 // Leave weapon descriptions and other hover text alone.
-                string text=ready?strip.GetName(Reversed(strip,rot))+"   "+UnitConverter.DistanceReading(strip.Length)
+                string text=ready?strip==null?"AIR START   /   Above field   /   "+UnitConverter.SpeedReading(145f):strip.GetName(Reversed(strip,rot))+"   "+UnitConverter.DistanceReading(strip.Length)
                     +"   Rotate at "+UnitConverter.SpeedReading(78f):"Hold   "+reason;
                 string next=text+"\n"+Plugin.Type.description;
                 if(___info.text==Plugin.Type.description||___info.text==advisory)___info.text=next;
@@ -109,10 +113,35 @@ namespace AirborneCarrier
             }
             if(!ready)___flyButton.interactable=false;
         }
-        static bool Heavy(Airbase.Runway r)=>r!=null&&r.Start&&r.End&&r.Length>=1850&&r.GetWidth()>=49.9f&&r.IsLevel();
+        static bool Heavy(Airbase.Runway r)=>r!=null&&r.Start&&r.End&&r.Length>=1850&&r.GetWidth()>=39.9f&&r.IsLevel();
         internal static bool Fits(Airbase.Runway r)=>Heavy(r)&&r.Takeoff;
-        internal static bool Operational(Airbase b)=>DeckLink.Allowed&&DeckLink.Joined&&b&&!b.disabled&&!b.AttachedAirbase
-            &&b.CurrentHQ&&b.AnyHangarsAvailable()&&b.runways!=null&&b.runways.Any(Fits)&&Wing.Permitted(Plugin.Type,b.CurrentHQ);
+        internal static bool Operational(Airbase b)=>DeckLink.Allowed&&DeckLink.Joined&&Operations.LandField(b)
+            &&Wing.Permitted(Plugin.Type,b.CurrentHQ);
+
+        // Stock icons decline clicks at strips built without hangars. Give
+        // just the local friendly pilot an AC-91 entry there. Never advertise
+        // a working hangar to the simulation or to other aircraft.
+        static bool StripIcon(Airbase field)=>field&&field.hangars.Count==0&&Operations.Local(out var pilot)&&
+            pilot.HQ==field.CurrentHQ&&!pilot.AircraftSpawnPending&&(!pilot.Aircraft||pilot.Aircraft.disabled)&&Operational(field);
+        static void StripInfo(AirbaseMapIcon __instance,ref string __result)
+        {
+            if(StripIcon(__instance.airbase))__result=__instance.airbase.SavedAirbase.DisplayName+"\nAC-91 air start";
+        }
+        static void StripColor(AirbaseMapIcon __instance,bool ___isSelected,ref Color __result)
+        {
+            if(!StripIcon(__instance.airbase))return;
+            var theme=ThemeManager.Active.ColorTheme;
+            __result=___isSelected?theme.MapIconFriendlySelected:theme.MapIconFriendly;
+        }
+        static void SelectStrip(AirbaseMapIcon __instance)
+        {
+            var field=__instance.airbase;
+            if(!StripIcon(field)||!DynamicMap.i)return;
+            DynamicMap.i.UnselectAll();
+            DynamicMap.i.DeselectAllIcons();
+            DynamicMap.i.SelectIcon(field);
+            GameplayUI.i.SelectAirbase(field);
+        }
         static bool Assigned(Player pilot)=>pilot.Aircraft&&!pilot.Aircraft.disabled
             ||Palisade.Fleet.Any(p=>p&&p.bays.Any(b=>b!=null&&b.pilot==pilot));
         static bool Purchase(Player __instance,AircraftDefinition __0)
@@ -180,10 +209,19 @@ namespace AirborneCarrier
                 Plugin.InfoLine("Runway departure delayed / "+message);
                 return false;
             }
-            var plane=Spawner.i.SpawnAircraft(pilot,__1.unitPrefab,__3,__5,__2,pos.ToGlobalPosition(),rot,Vector3.zero,null,b.CurrentHQ,null,1,.6f);
+            var plane=Spawner.i.SpawnAircraft(pilot,__1.unitPrefab,__3,__5,__2,pos.ToGlobalPosition(),rot,runway==null?rot*Vector3.forward*145:Vector3.zero,null,b.CurrentHQ,null,1,runway==null?.67f:.6f);
             if(!plane)return false;
             pilot.FlyOwnedAirframe(__1);
             if(__4!=null&&__4.Count!=0)b.CurrentHQ.WithdrawReservedVehicles(__4);
+            if(runway==null)
+            {
+                var airborne=plane.GetComponent<Palisade>();
+                airborne.sponsor=pilot;
+                RunwayManifest.Attach(b,pilot,airborne);
+                __result=new Airbase.TrySpawnResult(true,null,false);
+                Plugin.InfoLine("Field air start / "+b.SavedAirbase.DisplayName);
+                return false;
+            }
             runway.SetUsageDirection(Reversed(runway,rot));
             // A destroyed AI can leave a stale head. The native departure
             // callback only pops one head, so start with our own reservation at
@@ -260,7 +298,28 @@ namespace AirborneCarrier
         }
         static readonly Collider[] obstruction=new Collider[64];
         internal static string LastObstruction {get;private set;}
-        static bool Clear(Airbase.Runway r)
+        // Outer wheels run 25.5 m from centre. At narrow fields check the
+        // actual shoulders down the strip before committing to a ground start.
+        static bool Shoulders(Airbase.Runway r)
+        {
+            if(r.GetWidth()>=49.9f)return true;
+            var right=Vector3.Cross(Vector3.up,r.GetDirection(false)).normalized;
+            int n=Mathf.CeilToInt(r.Length/35f);
+            for(int i=0;i<=n;i++)
+            {
+                var at=Vector3.Lerp(r.Start.position,r.End.position,(float)i/n);
+                if(!Survey(at,out var mid))return false;
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    var track=mid.point+right*(25.5f*sign);
+                    if(!Survey(track,out var wheel)||wheel.normal.y<.985f||
+                        Mathf.Abs(wheel.point.y-mid.point.y)>.65f)return false;
+                }
+            }
+            return true;
+        }
+        enum Clearance { Open, FixedObstacle, Traffic }
+        static Clearance SurveyPath(Airbase.Runway r)
         {
             // Follow local runway grade in sections. Check the gear track,
             // central hull, fins and raised outer wings separately so low
@@ -268,53 +327,74 @@ namespace AirborneCarrier
             int mask=PhysicsLayers.DefaultMask|PhysicsLayers.StaticsMask|PhysicsLayers.ShipsMask;
             int count=Mathf.CeilToInt(r.Length/150f);
             var first=r.Start.position;
-            if(!Survey(first,out var prev)){LastObstruction="No threshold surface";return false;}
+            if(!Survey(first,out var prev)){LastObstruction="No threshold surface";return Clearance.FixedObstacle;}
             for(int i=1;i<=count;i++)
             {
                 var point=Vector3.Lerp(first,r.End.position,(float)i/count);
-                if(!Survey(point,out var next)){LastObstruction="Missing surface at segment "+i;return false;}
+                if(!Survey(point,out var next)){LastObstruction="Missing surface at segment "+i;return Clearance.FixedObstacle;}
                 Vector3 travel=next.point-prev.point;
-                if(Mathf.Abs(travel.y)>.04f*travel.magnitude){LastObstruction="Grade at segment "+i;return false;}
+                if(Mathf.Abs(travel.y)>.04f*travel.magnitude){LastObstruction="Grade at segment "+i;return Clearance.FixedObstacle;}
                 var face=Quaternion.LookRotation(travel);
                 var center=(prev.point+next.point)*.5f;
                 float half=travel.magnitude*.5f+.5f;
+                var obstructionType=Clearance.Traffic;
                 bool Hit(float width,float low,float top)
                 {
                     int hits=Physics.OverlapBoxNonAlloc(center+face*Vector3.up*((low+top)*.5f),
                         new Vector3(width,(top-low)*.5f,half),obstruction,face,mask,QueryTriggerInteraction.Ignore);
+                    if(hits==obstruction.Length)
+                    {
+                        Array.Clear(obstruction,0,hits);
+                        LastObstruction="Crowded runway at segment "+i;
+                        return true;
+                    }
                     for(int j=0;j<hits;j++)
                     {
                         var c=obstruction[j];obstruction[j]=null;
                         if(!c||display&&c.transform.IsChildOf(display.transform))continue;
                         var a=c.GetComponentInParent<Aircraft>();
                         if(a&&!a.networked)continue;
+                        // Terrain and permanent structures cannot clear the
+                        // wings by waiting. Traffic, movable fixtures and an
+                        // overflowing overlap query must still cause a hold.
+                        bool terrain=c.gameObject.layer==PhysicsLayers.Statics&&!c.attachedRigidbody;
+                        if(!a&&(terrain||c.GetComponentInParent<Building>()||c.GetComponentInParent<Scenery>()))
+                            obstructionType=Clearance.FixedObstacle;
                         LastObstruction=$"{c.name} / layer {c.gameObject.layer} / box {width} / segment {i} of {count} / {c.bounds}";
                         Array.Clear(obstruction,j+1,hits-j-1);
                         return true;
                     }
-                    return hits==obstruction.Length;
+                    return false;
                 }
-                if(Hit(27,1.5f,7)||Hit(67,6,32)||Hit(82,6.8f,19)||Hit(135,8.5f,19))return false;
+                if(Hit(27,1.5f,7)||Hit(67,6,32)||Hit(82,6.8f,19)||Hit(135,8.5f,19))return obstructionType;
                 prev=next;
             }
-            return true;
+            return Clearance.Open;
         }
         internal static bool Locate(Airbase b,out Vector3 position,out Quaternion rotation,out Airbase.Runway selected,out string reason,bool preview=false)
         {
-            selected=null;position=default;rotation=Quaternion.identity;reason="No open heavy runway";LastObstruction=null;
+            selected=null;position=default;rotation=Quaternion.identity;reason="Field unavailable";LastObstruction=null;
             if(!Operational(b))return false;
-            foreach(var r in b.runways.Where(Fits).OrderByDescending(x=>x.Length))
+            reason=null;
+            var strips=b.hangars.Count==0||b.runways==null?Array.Empty<Airbase.Runway>():b.runways;
+            foreach(var r in strips.Where(Fits).OrderByDescending(x=>x.Length))
             {
+                if(!Shoulders(r))continue;
                 if(!preview&&Busy(r,b)){reason="Runway in use";continue;}
-                if(!preview&&!Clear(r)){reason="Runway or wing path obstructed";continue;}
+                var path=SurveyPath(r);
+                if(path==Clearance.FixedObstacle)continue;
+                if(!preview&&path==Clearance.Traffic){reason="Runway or wing path obstructed";continue;}
                 bool firstReverse=r.Reversable&&r.GetDistance(r.Start).Reverse;
                 for(int pass=0;pass<(r.Reversable?2:1);pass++)
                 {
-                    if(!Align(r,pass==0?firstReverse:!firstReverse,out position,out rotation)){reason="Uneven runway edge";continue;}
+                    if(!Align(r,pass==0?firstReverse:!firstReverse,out position,out rotation))continue;
                     selected=r;reason=null;return true;
                 }
             }
-            return false;
+            if(reason!=null)return false;
+            if(!Operations.AirSlot(b,out position,out rotation)){reason="Airspace occupied";return false;}
+            reason=null;
+            return true;
         }
     }
 

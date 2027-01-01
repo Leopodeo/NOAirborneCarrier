@@ -84,6 +84,7 @@ namespace AirborneCarrier
                 if(particles)Set(particles,"systems",t.GetComponentsInChildren<ParticleSystem>(true)
                     .Where(x=>x.name=="contactSparks"||x.name.StartsWith("wheel")).ToList());
                 CreateShapes();
+                CramBattery.Build(catalogue,stations);
                 Lighting();
                 StatusOverlay(library.transform);
                 var engineSources=motors.Select(m=>m.gameObject).ToArray();
@@ -108,6 +109,7 @@ namespace AirborneCarrier
                     if(sh.regular&&sh.regular.isReadable)sh.regular.UploadMeshData(true);
                     if(sh.torn&&sh.torn.isReadable)sh.torn.UploadMeshData(true);
                 }
+                LaserBattery.Prepare(obj,catalogue);
                 var ship=obj.AddComponent<Palisade>();
                 // Reference the installed startup layout only. The flight displays
                 // and the film are AC-91 assets, including on the cloned aircraft.
@@ -143,6 +145,33 @@ namespace AirborneCarrier
             }
             foreach(var child in nose.transform.Cast<Transform>().ToArray())
                 if(child.name!="targetCamPoint")U.DestroyImmediate(child.gameObject);
+        }
+        // One shot can cross several of the keel's 18 convex hulls. Use the
+        // game's own penetration, blast and fire terms before it checks for
+        // a critical kill. HP, repairs and joint strength stay on the 0..100 scale.
+        // Each section needs a separate object: delayed fuses temporarily zero
+        // blastArmor on the penetrated part.
+        static ArmorProperties Protection(string role)
+        {
+            ArmorProperties Plate(float pierce,float tolerance,float blast,float shock,float fire)
+                =>new ArmorProperties{pierceArmor=pierce,pierceTolerance=tolerance,
+                    blastArmor=blast,blastTolerance=shock,fireTolerance=fire};
+            switch(role)
+            {
+                case "KEEL":   return Plate(210,500,210,160,6);
+                case "BOW":    return Plate(180,340,180,115,5);
+                case "PLENUM": return Plate(165,190,145,85,4);
+                case "BAY":    return Plate(165,170,140,80,4);
+                case "STERN":  return Plate(145,150,130,70,3);
+                case "ROOT":   return Plate(130,125,120,60,3);
+                case "MID":    return Plate(90,80,95,38,2.5f);
+                case "NOSE":   return Plate(85,65,90,35,2);
+                case "OUT":
+                case "FIN":    return Plate(60,48,75,24,2);
+                case "ENGINE":
+                case "HATCH":  return Plate(45,34,65,20,1.5f);
+                default:       return Plate(15,14,40,5,1);
+            }
         }
         void CreateShapes()
         {
@@ -239,7 +268,7 @@ namespace AirborneCarrier
             if(!main)tr.position=section.pivot;
             p.parentUnit=a;p.rb=t.GetComponent<Rigidbody>();
             p.hitPoints=100;
-            if(!main)CopyFields(master,p,"hitSound","impactDamage","armorProperties","disintegrationEffects");
+            if(!main)CopyFields(master,p,"hitSound","impactDamage","disintegrationEffects");
             Set(p,"disintegrateObjects",Array.Empty<GameObject>());
             Set(p,"criticalPart",main||id=="BOW");
             Set(p,"integrityThreshold",float.MinValue);
@@ -254,6 +283,7 @@ namespace AirborneCarrier
             float mass=8000,area=0,drag=.3f,incidence=1.65f;
             float side=id.Contains(".P")?-1:1;
             var role=id.Split('.')[0];
+            Set(p,"armorProperties",Protection(role));
             float fuel=0;
             switch(role)
             {

@@ -49,6 +49,7 @@ namespace AirborneCarrier
         }
         void Illumination(Aircraft.OnRadarWarning report)
         {
+            SurfaceLock(report);
             scanBearing=report.emitter?Azimuth(report.emitter.transform.position-transform.position):float.NaN;
             if(report.isTarget){lockBearing=scanBearing;lockCaution=Time.time+3;}
             radarCaution=Time.time+1.5f;
@@ -400,21 +401,26 @@ namespace AirborneCarrier
             d.Text(256,18,name,empty?red:green,name!=null&&name.Length>16?3:4);
             d.Number(143,66,ammo,empty?red:paper,ammo>=1000?6:7,suffix:electric?"%":"");
             d.Text(365,76,state,tint,4);
-            int n=Min(4,plane.weaponStations.Count);
+            // The game groups matching weapons into stations. Keep all
+            // types in view and never hide the selected one on a mixed kit.
+            int count=plane.weaponStations.Count;
+            int first=Max(0,plane.weaponStations.IndexOf(station)/8*8);
+            int n=Min(8,count-first);
             for(int i=0;i<n;i++)
             {
-                var w=plane.weaponStations[i];
+                var w=plane.weaponStations[first+i];
                 if(w==null||!w.WeaponInfo)continue;
-                int width=476/n,x=18+width*i;
-                var color=w==station?green:cyan;
-                d.Frame(x,134,width-6,58,w==station?green:line,3);
-                bool ew=w.WeaponInfo.energy;
-                bool compact=ew||w.Ammo>=100;
-                if(n<=2&&w.WeaponInfo.shortName?.Length<=7)
-                    d.Text(x+width/2-32,153,w.WeaponInfo.shortName,color,3);
-                else d.Number(x+width/4,153,i+1,color,3,prefix:"S");
-                d.Number(x+width-(n<3?48:38),compact?157:153,ew?bus*100:w.Ammo,w==station?paper:cyan,
-                    compact?2:3,suffix:ew?"%":"");
+                int columns=Min(4,n),width=484/columns,x=15+width*(i%columns);
+                bool chosen=w==station,ew=w.WeaponInfo.energy;
+                int y=n>4?117+44*(i/4):134;
+                int size=n>4?40:58;
+                d.Frame(x,y,width-5,size,chosen?green:line,2);
+                bool wide=columns<=2&&w.WeaponInfo.shortName?.Length<=7;
+                if(wide)d.Text(x+width/2-35,y+size/2-10,w.WeaponInfo.shortName,chosen?green:cyan,3);
+                else d.Number(x+27,y+size/2-7,first+i+1,chosen?green:cyan,2,prefix:"S");
+                int scale=ew||w.Ammo>=100?2:3;
+                d.Number(x+width-39,y+size/2-3*scale,ew?bus*100:w.Ammo,chosen?paper:cyan,
+                    scale,suffix:ew?"%":"");
             }
             if(n==0)d.Text(256,153,"NO STATIONS",cyan,3);
             d.Fill(18,208,476,2,line);
@@ -435,9 +441,14 @@ namespace AirborneCarrier
             else d.Number(177,239,flares,flares==0?red:flares<=12?amber:green,4);
             if(jammer)d.Number(420,239,bus*100,bus<.35f?amber:green,4,suffix:"%");
             else d.Text(420,239,"--",cyan,4);
-            d.Text(134,305,sensorMode,sensorOn?green:sensorMode=="JAMMED"?red:amber,3);
-            d.Text(375,305,lockCaution>Time.time?"RWR LOCK":radarCaution>Time.time?"RWR SCAN":"RWR CLEAR",
+            d.Text(134,282,sensorMode,sensorOn?green:sensorMode=="JAMMED"?red:amber,3);
+            d.Text(375,282,lockCaution>Time.time?"RWR LOCK":radarCaution>Time.time?"RWR SCAN":"RWR CLEAR",
                 lockCaution>Time.time?red:radarCaution>Time.time?amber:cyan,3);
+            int belt=CramBattery.Rounds(this);
+            string laser=LaserBattery.Status(this);
+            d.Fill(18,311,476,2,line);
+            d.Text(129,322,"LAS "+laser,laser=="OFF"?red:laser=="FIRE"||laser=="AUTO"?green:amber,3);
+            d.Number(373,322,belt,belt==0?red:belt<CramBattery.Capacity/5?amber:green,3,"RAM ");
         }
         void Energy(float fuel,float thrust)
         {

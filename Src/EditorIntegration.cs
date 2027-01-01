@@ -23,6 +23,7 @@ namespace AirborneCarrier
 
         internal static void Install(Harmony h)
         {
+            CarrierKits.Install(h);
             Register();
             if(!registered)return;
             void After(Type t,string name,string patch)
@@ -62,7 +63,7 @@ namespace AirborneCarrier
                 a.Unit is Aircraft unit&&Plugin.IsOurs(unit)?a:null;
         }
 
-        // Keep the five real weapon selectors and the native fuel slider. The
+        // Keep all native weapon selectors and the native fuel slider. The
         // hangar action lives in the same slot NO uses for unit inventory.
         static void Selected(AircraftOptions __instance)
         {

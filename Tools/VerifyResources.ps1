@@ -1,4 +1,4 @@
-param([ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$Version = '1.3.0')
+param([ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$Version = '1.4.1')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $required=[ordered]@{

@@ -7,7 +7,7 @@ namespace AirborneCarrier
 {
     // Keep the native pilot, its HQ target assessment, fuel checks and combat
     // transitions. Substitute station keeping only on an idle carrier sortie.
-    public sealed class Escort:MonoBehaviour
+    public sealed partial class Escort:MonoBehaviour
     {
         static readonly Dictionary<Pilot,Escort> detail=new Dictionary<Pilot,Escort>();
         internal Bay home;
@@ -23,6 +23,8 @@ namespace AirborneCarrier
         {
             h.Patch(AccessTools.Method(typeof(AIPilotCombatModes),"FixedUpdateState"),
                 prefix:new HarmonyMethod(typeof(Escort),nameof(Patrol)));
+            h.Patch(AccessTools.Method(typeof(CombatAI),nameof(CombatAI.ChooseHQTarget)),
+                postfix:new HarmonyMethod(typeof(Escort),nameof(ProtectCarrier)));
         }
         internal static void Assign(Bay home,Aircraft a,int slot)
         {
@@ -38,6 +40,7 @@ namespace AirborneCarrier
             while(used.Contains(number))number++;
             var e=a.gameObject.AddComponent<Escort>();
             e.home=home;e.plane=a;e.crew=a.pilots[0];e.start=Time.time;e.number=number;e.berth=slot;
+            e.autonomous=home.LaunchedByCarrier;
             e.throttle=a.GetAircraftParameters().cruiseThrottle;
             detail[e.crew]=e;
         }
@@ -71,7 +74,7 @@ namespace AirborneCarrier
                 {
                     bool engagesAir=___currentTarget is Aircraft other&&other.radarAlt>40&&
                         (other.transform.position-e.home.ship.transform.position).sqrMagnitude<18000f*18000f;
-                    if(!e.home.ship.cover||engagesAir)return true;
+                    if(!e.home.ship.cover||engagesAir||e.AssignedContact(___currentTarget))return true;
                 }
                 if(a.GetFuelLevel()<Max(.08f,a.GetAircraftParameters().lowFuelThreshold))return true;
             }
@@ -183,6 +186,7 @@ namespace AirborneCarrier
         internal void Defend()
         {
             if(!Active||!plane.IsServer||!plane.LocalSim||plane.Player||!LiveCrew)return;
+            AirWingUpdate();
             var cm=plane.countermeasureManager;
             if(cm==null||cm.StationCount==0)return;
             if(burstEnd>0&&Time.time>=burstEnd)

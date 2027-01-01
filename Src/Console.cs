@@ -218,6 +218,8 @@ namespace AirborneCarrier
             },"select",Panel.green);
             ui.Pair("Altitude / AGL",RoundToInt(ship.Altitude)+" m    /    "+RoundToInt(a.radarAlt)+" m");
             ui.Pair("Track / speed",(RoundToInt(ship.Heading)%360).ToString("000")+"°    /    "+RoundToInt(a.speed*3.6f)+" km/h");
+            if(!a.Player&&ship.patrolMode!=PatrolMode.None)
+                ui.Pair("AI patrol",ship.PatrolLabel,ship.Evading?Panel.amber:Panel.green);
             if(ship.CanDirect(p)&&(!p.Aircraft||own))
                 Guidance(ship,own);
             if(p.Aircraft&&!own)ui.Pair("Range",((p.Aircraft.transform.position-a.transform.position).magnitude*.001f).ToString("F1")+" km");
@@ -237,7 +239,12 @@ namespace AirborneCarrier
                 string reason=DeckLink.Ask(new DeckRequest(order,ship.plane.NetId,side,direction>0?1:0));
                 if(reason!=null)Message(reason);
             }
-            else local();
+            else
+            {
+                local();
+                if(order==Order.Orbit||order==Order.Heading||order==Order.Speed||order==Order.Course||order==Order.Altitude)
+                    ship.PatrolOrder();
+            }
         }
         static void Guidance(Palisade ship,bool fly)
         {

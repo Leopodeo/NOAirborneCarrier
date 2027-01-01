@@ -1,6 +1,6 @@
 # AC-91 Palisade
 
-**[Download the 1.3.0 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.3.0/NOAirborneCarrier-1.3.0.zip)** · [Pilot guide](#first-flight) · [More carriers to come](#more-carriers-to-come) · [Build from source](#build-from-source) · [Report a bug](https://github.com/Leopodeo/NOAirborneCarrier/issues/new)
+**[Download the 1.4.1 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.4.1/NOAirborneCarrier-1.4.1.zip)** · [Changelog](CHANGELOG.md) · [Pilot guide](#first-flight) · [More carriers to come](#more-carriers-to-come) · [Build from source](#build-from-source) · [Report a bug](https://github.com/Leopodeo/NOAirborneCarrier/issues/new)
 
 ![AC-91 Palisade on patrol above the clouds](Gallery/patrol.png)
 
@@ -8,9 +8,15 @@ The **AC-91 Palisade** is the first aircraft in the Flying Carrier Mod for Nucle
 
 ## Quick install
 
-Use Nuclear Option 0.35.4 on Windows with BepInEx 5.4.23.4. Close the game, extract **NOAirborneCarrier-1.3.0.zip** and merge its BepInEx folder into the game directory. Choose the named mod ZIP under [Releases](https://github.com/Leopodeo/NOAirborneCarrier/releases). GitHub’s automatic source archives lack the flight assets.
+Use Nuclear Option 0.35.4 on Windows with BepInEx 5.4.23.4. Close the game, extract **NOAirborneCarrier-1.4.1.zip** and merge its BepInEx folder into the game directory. Choose the named mod ZIP under [Releases](https://github.com/Leopodeo/NOAirborneCarrier/releases). GitHub’s automatic source archives lack the flight assets.
 
-**New in the 1.3.0 playtest** · Deploy All sends out the aircraft in one bay while keeping the doors open. After a single launch, the lift waits five seconds once it’s back in position. Ground starts now feature a rotating Palisade on the center screen and a fix for the placeholder HUD label. These changes are awaiting in-game feedback.
+**Changes since 1.3.0** · The Palisade has an armored center section, 64 vertical launch cells, automatic missile defence and an AI crew that launches and recovers its own escorts. Fly from 27 fixed fields across Heartland, Ignus Archipelago and Inverno Highlands.
+
+[Read the full changelog since 1.3.0](CHANGELOG.md) · [Find a departure field](#starting-from-an-airfield) · [Weapons and AI](#weapons-and-autonomous-flight)
+
+| Vertical launch | Defensive laser | 30 mm C-RAM |
+| --- | --- | --- |
+| ![Missile leaving an open VLS cell](Gallery/vls-launch.png) | ![Upper laser head with recessed optics](Gallery/laser.png) | ![One of four rotary gun mounts](Gallery/cram.png) |
 
 ## Aboard Palisade
 
@@ -43,14 +49,11 @@ Palisade is the only playable carrier in this release. Three more are planned. T
 
 ![All four carriers at the same scale](Fleet-scale.png)
 
-
-
-
-### Build from source
+## Build from source
 
 The C# plugin source is in [Src](Src). Build with PowerShell 7.6 and a local Windows installation of Nuclear Option 0.35.4 with BepInEx 5.4.23.4. The build references the game and loader assemblies in that installation.
 
-1. Clone this repo and download the matching 1.3.0 playtest ZIP. Extract it to a separate directory.
+1. Clone this repo and download the matching 1.4.1 playtest ZIP. Extract it to a separate directory.
 2. Copy the six files named Palisade.* from the extracted BepInEx/plugins/NOAirborneCarrier directory into Art. Keep the existing files in Art. The large textures and flight geometry ship with the release.
 3. From the repository root, run the following commands. Adjust the Steam path to match your installation.
 
@@ -61,8 +64,6 @@ $game = 'C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option'
 ```
 
 The Build folder contains the compiled plugin and six flight assets. To install, close the game and copy these seven files to BepInEx/plugins/NOAirborneCarrier. To regenerate the original startup turntable from the flight geometry, run Tools/BootTurntable.ps1 before compiling.
-
-
 
 ## First flight
 
@@ -77,19 +78,29 @@ These two exercises live in the mod. They leave the game's default flight and yo
 
 ## Starting from an airfield
 
+Choose **Free Flight** on **Heartland**, **Ignus Archipelago** or **Inverno Highlands**. Join a faction, select a friendly fixed field on the map and pick **AC-91 Palisade** in the regular aircraft list. Choose fuel, stores and the optional **Hangar** plan, then press **Fly**.
+
+- A **runway number** means you start on the ground. The AC-91 needs at least 1,850 m of level runway, 40 m of width, supported wheel tracks and clearance for the full wing. Traffic can delay departure.
+- **AIR START** puts you at 145 m/s (522 km/h) with gear up at least 2,600 m above the field. This covers short strips, uneven shoulders, fixed obstacles in the wing path and sites without a conventional runway. The game checks the initial flight path for obstacles before launch. AI patrols always start airborne.
+- Custom fields can provide a working hangar, a runway or a vertical landing pad. A field with all its hangars knocked out stays closed. Mission restrictions, ownership and allocation still apply. Ships and unclaimed fields are excluded.
+
 **Cockpit startup.** On a fresh runway spawn, the center screen waits for your first throttle input. Advance the throttle or use the engine control. A rotating Palisade appears behind the startup text. The flight displays come online as the sequence finishes. An airborne start goes straight to the instruments.
 
-Choose **Free Flight → Heartland** and pick a faction. The standard carrier costs $475m plus $47.22m in equipment. The map shows the cost of a guest flight separately. Leave enough in your allocation for both when calling an AI patrol.
+The airframe costs $475m. Check the map quote for the cost of the selected radar, pylons and missile banks. The map shows the cost of a guest flight separately. Leave enough in your allocation for both when calling an AI patrol.
 
 **Call an AI carrier.** Select a friendly home airfield on the spawn map. **CALL AI AC-91** sends up a patrol with the default fit in one click. For a custom patrol, select **Edit** beside the call button first.
 
-- **AC-91 Kit** lets you change the carrier's role, equipment on each of its five stations and fuel percentage.
+- **AC-91 Kit** lets you change the carrier's role, equipment on each of its nine stations and fuel percentage.
 - **Hangar** opens both bays. Set the mix, fuel and stores for each aircraft and reserve empty recovery positions. Each bay can carry a different mix.
 - **Apply** commits an edit to this order. **Cancel** discards that edit. **Done** collapses the choices. Changing airfields clears the draft. No money changes hands until you call the carrier. Check the carrier price on the top line and the separate flight quote below, then select **CALL AI AC-91**.
 
 **Fly from the carrier.** After the carrier appears, follow its map line and select a flight, for example **FLY CI-22**. If an allied carrier is already up, skip the call and select a flight from it. The camera follows the lift down. Press **Insert** before release to cancel and return to the map. At release, you take control below the fuselage, moving with the carrier.
 
-**Fly the carrier.** Choose **North Boscali** or **Agrapol** and select **AC-91 Palisade** in the regular aircraft list. Start at 65% fuel. Use North Boscali for a full-fuel, 16-Vortex departure. Hold brakes for about six seconds at full throttle, release, and ease the nose up near 280 km/h. Aim for roughly six degrees of pitch. Retract the gear once climbing. Clear the runway before commanding a turn. Maris and Vigil Cay have shorter qualifying runways. Traffic, blocked approaches and damaged facilities can prevent a start.
+**Runway technique.** On Heartland, try **North Boscali** or **Agrapol** with 65% fuel. Use North Boscali for a full-fuel, 16-Vortex departure. Hold brakes for about six seconds at full throttle, release, and ease the nose up near 280 km/h. Aim for roughly six degrees of pitch. Retract the gear once climbing. Clear the runway before commanding a turn. Maris and Vigil Cay have shorter qualifying runways. Traffic, blocked approaches and damaged facilities can prevent a start.
+
+## Damage and survivability
+
+The armored keel and command section can absorb repeated hits. Loss of either one is fatal. The two hangars and inner spars have their own protection. Damage to a door can shut down a single bay. Losing an engine, a control surface or an outer panel still affects flight. Watch the engine indicators and bay status after an attack. Hard landings and collisions retain their full impact damage.
 
 ## Return to the hangar
 
@@ -127,7 +138,15 @@ Look at the part of the panel you want to use, then **hold either Alt key**. The
 | GEN 1 to 4 | Connect or isolate opposing engine pairs 1/5, 2/6, 3/7 and 4/8. All four off leaves the battery powering the instruments. Restore a working pair to recharge. |
 | BRT, flood and lamp test | Adjust instrument brightness and task lighting or test the annunciators. |
 
-The default **Airborne command** loadout carries a radar, four IRM-S2 and four MMR-S3 missiles. **Electronic support** trades the missiles for electronic warfare pods. **Ferry** removes the mounts. The normal controls for the aircraft's gear, radar, weapons, flight axes and camera remain available.
+## Weapons and autonomous flight
+
+The **Airborne command** fit carries an AESA radar and 72 missiles. Its four 16-cell vertical launch banks hold 32 AAM-36 Scimitars, 16 ARAD-116 anti-radar missiles and 16 AGM-68s. The wing rails carry four IRM-S2s and four MMR-S3s. Use **Standoff strike** for 32 cruise missiles plus 32 other surface-attack rounds, **Maritime strike** for ships, or **Fleet air defence** to cover the wing. Edit the banks individually or use **Link banks** for paired edits. Older custom fits may start with empty banks.
+
+Two laser heads share one beam and the aircraft's electrical supply. Four 30 mm C-RAM mounts have 1,500 rounds each for the sortie. Both systems automatically defend the carrier against incoming missiles with the gear up. They need a track and a clear firing arc. Heat, electrical reserves, damage and ammunition limit protection.
+
+**Leave an AI carrier in command** to have it launch a pair of escorts during a quiet patrol. Allow time for the startup delay, the lift and clearance below the aircraft. A threat raises the goal to four to eight airborne aircraft, depending on the contacts and the available wing. The crew uses actual berths, yields space to approaching pilots and cycles escorts through recovery. Taking the pilot seat gives you control over new launches and offensive fire. Automatic close defence stays active.
+
+The AI crew searches for targets, fires conventional missiles at suitable contacts, and tries to keep the whole patrol orbit clear of known air defences. An immediate threat can override a manual course order. Check **Operations** for the patrol state. When low on fuel or badly damaged, the crew heads for friendly airspace. You still need to take over for landing. The two training exercises retain their scripted behaviour.
 
 ## Plan the air wing
 
@@ -138,7 +157,7 @@ The default **Airborne command** loadout carries a radar, four IRM-S2 and four M
 3. **Copy stores to all** applies that configuration to the same aircraft type in both bays. **Fill** repeats the selected berth in this bay until another one would not fit. **Keep empty** reserves that space for a returning aircraft. **Remove** frees the space.
 4. Choose **Apply**, then save the mission normally. **Cancel** discards the current edit. Each Palisade keeps its own plan. Duplicating one copies its current plan. Missions refer to `AC91_Palisade` and need the same mod on each installation.
 
-**Single-player runway start.** In the normal airbase aircraft list, select the Palisade and choose **Hangar** above the livery selector. Set the wing before you fly. Changing aircraft clears the pending wing.
+**Single-player airbase start.** In the normal airbase aircraft list, select the Palisade and choose **Hangar** above the livery selector. Set the wing before you fly. Changing aircraft clears the pending wing.
 
 **In flight or on the spawn map.** Press **End** for the optional operations panel. **Air start** offers **Edit AC-91 stores** and **Plan air wing**. On a working carrier, use the aircraft arrows to choose an accessible position. Press the loadout name beside **Edit stores** to adjust just that launch. The regular map shortcut and cockpit release use the planned equipment without opening a panel. Mission restrictions, pilot rank, allocation and available fuel still apply.
 
@@ -160,7 +179,6 @@ On a machine with limited graphics memory, set `MaximumTextureSize = 2048` or `1
 | 1 | Q-4D Hammerhead | 4 rows of 6 | 48 |
 | 2 | T/A-30 Compass | 4 in one row | 8 |
 | 3 | FS-20 Vortex | 2 rows of 4 | 16 |
-
 
 ## Sound
 
@@ -188,5 +206,4 @@ The target is **Nuclear Option 0.35.4** with **BepInEx 5.4.23.4** installed. Clo
 
 Keep the plugin DLL and the six Palisade assets together in `BepInEx/plugins/NOAirborneCarrier`. The plugin loads its original artwork and uses equipment and controllers from the installed game. The installer verifies the payload and backs up files it replaces. To remove the mod, close the game and move its plugin folder outside BepInEx. Keep a separate copy of missions that contain this aircraft.
 
-**Singleplayer is the main target.** Private multiplayer is experimental and disabled by default. Version 1.3.0 uses private deck protocol 6. Update the host and all clients together. The new startup and batch launches have not been flight tested. On earlier builds, two instances on one PC verified a visiting pilot and a carrier captain on different clients, plus stowage, emergency lowering and a return with 85 ms of simulated latency and 0.5% packet loss. Separate PCs, live internet play and reconnecting mid-sortie remain unverified. Only enable `PrivateDeckLink` in a private game where the host and every participant use the same build and compatible mod lists. Keep the mod out of public and unmodded sessions.
-
+**Singleplayer is the main target.** Private multiplayer is experimental and disabled by default. Version 1.4.1 uses private deck protocol 7. Update the host and all clients together. The new weapon, escort and patrol systems still need multiplayer testing. On earlier builds, two instances on one PC verified a visiting pilot and a carrier captain on different clients, plus stowage, emergency lowering and a return with 85 ms of simulated latency and 0.5% packet loss. Separate PCs, live internet play and reconnecting mid-sortie remain unverified. Only enable `PrivateDeckLink` in a private game where the host and every participant use the same build and compatible mod lists. Keep the mod out of public and unmodded sessions.

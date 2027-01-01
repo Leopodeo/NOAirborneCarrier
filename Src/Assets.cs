@@ -306,13 +306,14 @@ namespace AirborneCarrier
             Anchors["Camera.Pilot"]=new Vector3(-.805f,5.345f,66.024f);
             Anchors["Camera.Copilot"]=new Vector3(.805f,5.345f,66.024f);
         }
+        internal static Shader LitShader{get;private set;}
         public static void Load(Aircraft native)
         {
             if(Shapes.Count>0)return;
             if(NoGraphics)Plugin.InfoLine("AC-91 null graphics device / material slots only");
             var materials=native.GetComponentsInChildren<MeshRenderer>(true).SelectMany(x=>x.sharedMaterials).Where(m=>m).Distinct().ToArray();
             SkinSample=materials.First(m=>m.shader.name=="Shader Graphs/AircraftSkin");
-            var lit=materials.First(m=>m.shader.name=="Universal Render Pipeline/Lit").shader;
+            var lit=LitShader=materials.First(m=>m.shader.name=="Universal Render Pipeline/Lit").shader;
             using(var br=Open("Palisade.airframe","AC91AF01"))
             {
                 var header=JObject.Parse(ReadName(br,1500000));long start=br.BaseStream.Position;

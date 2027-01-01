@@ -376,9 +376,13 @@ namespace AirborneCarrier
             var control=Native.Get<Button>(GameplayUI.i,"selectAircraftButton");
             if(!control||!control.isActiveAndEnabled||!control.IsInteractable())return null;
             var field=Native.Get<Airbase>(GameplayUI.i,"homeAirbase");
-            if(!field||!field.center)return null;
+            if(!Operations.LandField(field)||!field.center)return null;
+            // RefreshAirbases rebuilds the icon objects when a base is added
+            // or captured. The selected list can still hold the old managed
+            // icon until deselection. Its airbase reference stays valid.
+            if(!Operations.Local(out var pilot)||pilot.HQ!=field.CurrentHQ)return null;
             foreach(var icon in DynamicMap.i.selectedIcons)
-                if(icon is AirbaseMapIcon home&&home&&home.airbase==field)return field;
+                if(icon is AirbaseMapIcon home&&home.airbase==field)return field;
             return null;
         }
         static bool Airborne(Player p)

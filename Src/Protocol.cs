@@ -69,7 +69,9 @@ namespace AirborneCarrier
     }
     internal struct DeckFrame
     {
-        internal uint unit,sponsor,tick;
+        internal uint unit,sponsor,tick,laserTarget;
+        internal byte laserMode,patrolMode;
+        internal ulong guns;
         internal GlobalPosition station;
         internal float issued,available,ammo;
         internal byte flag;
@@ -79,6 +81,9 @@ namespace AirborneCarrier
         {
             unit=ship.plane.NetId;sponsor=ship.sponsor?ship.sponsor.NetId:0;
             tick=number;
+            guns=CramBattery.Frame(ship);
+            laserMode=LaserBattery.Mode(ship);laserTarget=LaserBattery.TargetId(ship);
+            patrolMode=(byte)ship.patrolMode;
             station=ship.station;issued=ship.issuedFuel;available=ship.AvailableFuel;
             flag=(byte)((ship.guided?1:0)|(ship.turning?2:0)|(ship.cover?4:0)|(ship.isolated<<3)|(ship.Powered?0:128));
             ammo=ship.magazine;
@@ -90,9 +95,10 @@ namespace AirborneCarrier
     }
     internal static class Protocol
     {
+        // v7 adds the larger kits, fire state and AI patrol indication.
         // v6 adds an open, unoccupied lift stage and the per-bay batch bit.
         // Earlier peers would misread recovery stages or discard both lifts.
-        internal const ushort Version=6;
+        internal const ushort Version=7;
         internal const byte Batch=32;
         internal static byte Byte(float f)=>(byte)RoundToInt(Clamp01(f)*255);
         static bool ready;
@@ -246,11 +252,15 @@ namespace AirborneCarrier
                 w.WriteSingleConverter(m.ammo);w.WriteUInt16(m.alt);w.WriteUInt16(m.speed);w.WriteUInt16(m.course);
                 w.WriteSingleConverter(m.station.x);w.WriteSingleConverter(m.station.y);w.WriteSingleConverter(m.station.z);
                 w.WriteSingleConverter(m.issued);w.WriteSingleConverter(m.available);
+                w.WriteUInt32((uint)m.guns);w.WriteUInt32((uint)(m.guns>>32));
+                w.WriteUInt32(m.laserTarget);w.WriteByte(m.laserMode);w.WriteByte(m.patrolMode);
                 Write(w,m.left);Write(w,m.right);
             },r=>new DeckFrame{unit=r.ReadUInt32(),sponsor=r.ReadUInt32(),tick=r.ReadUInt32(),flag=r.ReadByte(),
                 ammo=r.ReadSingleConverter(),alt=r.ReadUInt16(),speed=r.ReadUInt16(),course=r.ReadUInt16(),
                 station=new GlobalPosition(r.ReadSingleConverter(),r.ReadSingleConverter(),r.ReadSingleConverter()),
-                issued=r.ReadSingleConverter(),available=r.ReadSingleConverter(),left=Lane(r),right=Lane(r)});
+                issued=r.ReadSingleConverter(),available=r.ReadSingleConverter(),
+                guns=r.ReadUInt32()|((ulong)r.ReadUInt32()<<32),laserTarget=r.ReadUInt32(),
+                laserMode=r.ReadByte(),patrolMode=r.ReadByte(),left=Lane(r),right=Lane(r)});
             ready=true;
         }
     }

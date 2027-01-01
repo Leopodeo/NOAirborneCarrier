@@ -113,7 +113,10 @@ namespace AirborneCarrier
                 err=DeltaAngle(track,tangent+Atan2(toward.magnitude-Radius,2100)*Rad2Deg);
                 bank=-Atan(speed*speed/(9.81f*Radius))*Rad2Deg;
             }
-            float targetBank=Clamp(bank-err*1.35f,-23,23);
+            // The deck limits releases to 22 degrees. Reserve margin for
+            // roll transients on AI turns without constraining a human pilot.
+            float limit=plane.Player?23:19;
+            float targetBank=Clamp(bank-err*1.35f,-limit,limit);
             if(v<105)targetBank=Clamp(targetBank,-8,8);
             float roll=DeltaAngle(targetBank,Bank)*.139f+rates.z*.21f;
             float slip=Atan2(Vector3.Dot(air,transform.right),Max(20,Vector3.Dot(air,transform.forward)))*Rad2Deg;

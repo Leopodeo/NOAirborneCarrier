@@ -25,7 +25,7 @@ namespace AirborneCarrier
         static readonly Dictionary<string,Button> controls=new Dictionary<string,Button>();
         static readonly List<Cell> pool=new List<Cell>();
         static int used,cursor,side;
-        static bool link,compact;
+        static bool link,linkBanks,compact;
         static WingPlan wing;
         static AircraftDefinition airframe;
         static FactionHQ faction;
@@ -94,7 +94,7 @@ namespace AirborneCarrier
         }
         static void Show(Transform parent,FactionHQ team)
         {
-            owner=parent;faction=team;link=true;
+            owner=parent;faction=team;link=true;linkBanks=false;
             var sample=parent?parent.GetComponentInChildren<TMP_Text>(true):null;
             font=sample&&sample.font?sample.font:TMP_Settings.defaultFontAsset;
             if(GameplayUI.i&&GameManager.gameState!=GameState.Editor)

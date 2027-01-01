@@ -86,7 +86,8 @@ namespace AirborneCarrier
                     {
                         if(!ship||!ship.plane||!ship.plane.NetworkHQ||ship.bays[0]==null||
                             !ship.Active&&!ship.bays[0].Busy&&!ship.bays[1].Busy)continue;
-                        if(tick%8!=0&&ship.bays[0].stage==Stage.Stowed&&ship.bays[1].stage==Stage.Stowed)continue;
+                        if(tick%8!=0&&ship.bays[0].stage==Stage.Stowed&&ship.bays[1].stage==Stage.Stowed&&
+                            !CramBattery.Firing(ship)&&LaserBattery.TargetId(ship)==0)continue;
                         Publish(ship);
                     }
                 }
@@ -307,6 +308,7 @@ namespace AirborneCarrier
                 case Order.Speed:ship.targetSpeed=Clamp(ship.targetSpeed+step*5,100,178);break;
                 default:return "Unknown order";
             }
+            ship.PatrolOrder();
             return null;
         }
     }

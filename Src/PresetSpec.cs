@@ -67,7 +67,16 @@ namespace AirborneCarrier
         internal static string Station(AircraftDefinition d,int index)
         {
             var points=Points(d);
-            return index>=0&&index<points.Length?points[index].name:"";
+            if(index<0||index>=points.Length)return "";
+            string label=points[index].name;
+            // Native dropdowns show a single missile, so their bank name
+            // carries the count. Here each option already shows the total.
+            if(d==Plugin.Type&&index>=CarrierKits.FirstBank)
+            {
+                string count=" ×"+points[index].hardpoints.Count;
+                if(label.EndsWith(count,StringComparison.Ordinal))return label.Substring(0,label.Length-count.Length);
+            }
+            return label;
         }
         internal static int Mate(AircraftDefinition d,int index)
         {
@@ -75,7 +84,12 @@ namespace AirborneCarrier
             if(index<0||index>=p.Length)return -1;
             // The AC-91 groups its stations by wing. Only adjacent mirror
             // pairs can be expressed by the stock SymmetryWithPrev flag.
-            if(d==Plugin.Type)return index==1||index==2?index+2:index==3||index==4?index-2:-1;
+            if(d==Plugin.Type)
+            {
+                if(index==0)return -1;
+                int mate=(index-1)%4<2?index+2:index-2;
+                return mate<p.Length?mate:-1;
+            }
             if(p[index].SymmetryWithPrev)return index-1;
             return index+1<p.Length&&p[index+1].SymmetryWithPrev?index+1:-1;
         }

@@ -14,7 +14,9 @@ namespace AirborneCarrier
         }
         static string AccessHint()
         {
-            if(compact)return "Changes apply to this launch.";
+            if(compact)return Definition==Plugin.Type?
+                "Each VLS bank takes one missile type. Link banks to edit both wings together.":
+                "Changes apply to this launch.";
             var rack=wing[side];
             if(Focus==null||!Berths.Pack(rack,out var slots))
                 return "Select a position to set stores or reserve a berth for recovery.";
@@ -135,7 +137,8 @@ namespace AirborneCarrier
             var d=Definition;
             spec.mounts[p]=value;
             int mate=Presets.Mate(d,p);
-            if(link&&mate>=0)
+            bool mirror=d==Plugin.Type&&p>=CarrierKits.FirstBank?linkBanks:link;
+            if(mirror&&mate>=0)
             {
                 var mounts=Presets.Options(d,faction,spec,mate);
                 if(mounts.Any(m=>m.key==value))spec.mounts[mate]=value;
@@ -161,9 +164,35 @@ namespace AirborneCarrier
             for(int i=0;i<spec.mounts.Length;i++)if(Presets.Mate(def,i)>=0){pairs=true;break;}
             if(pairs)Key(741,y,338,36,link?"LINK PYLON EDITS    ON":"LINK PYLON EDITS    OFF","symmetry",()=>link=!link,link?lit:dim,16);
             else Label(728,y,351,36,"Choose a station to see all stores",faint,16,true);
+            bool carrier=def==Plugin.Type&&spec.mounts.Length==CarrierKits.Stations;
+            if(carrier)
+            {
+                // Leave the two pylon pairs linked by default, but allow a
+                // different VLS mix on each side without changing that switch.
+                var sets=def.unitPrefab.GetComponent<Aircraft>().weaponManager.hardpointSets;
+                int total=0,loaded=0;
+                for(int i=CarrierKits.FirstBank;i<sets.Length;i++)
+                {
+                    int cells=sets[i].hardpoints.Count;
+                    total+=cells;
+                    if(sortie.error==null&&sortie.loadout.mounts[i].WeaponMount)loaded+=cells;
+                }
+                Label(558,y+47,229,34,sortie.error==null?"VLS   "+loaded+" / "+total+" CELLS":"VLS    CHECK FIT",
+                    sortie.error==null?hot:gold,17);
+                Key(790,y+47,289,34,linkBanks?"LINK BANKS    ON":"LINK BANKS    OFF","bank-symmetry",
+                    ()=>linkBanks=!linkBanks,linkBanks?lit:dim,16);
+            }
             for(int i=0;i<spec.mounts.Length;i++)
             {
-                int p=i,x=(i%2==0?21:558),top=y+47+i/2*38;
+                // The carrier has a centre radar followed by two groups of
+                // four. Draw each port selector beside its starboard mate.
+                int p=i,cell=i;
+                if(carrier&&i>0)
+                {
+                    int j=i-1;
+                    cell=2+4*(j/4)+2*(j%2)+(j%4)/2;
+                }
+                int x=(cell%2==0?21:558),top=y+47+cell/2*38;
                 var opts=Presets.Options(def,faction,spec,i);
                 int ix=Array.FindIndex(opts,a=>a.key==spec.mounts[p]);
                 bool change=opts.Length>1||ix<0;

@@ -16,12 +16,63 @@ namespace AirborneCarrier
             p=null;
             return Mission&&GameManager.GetLocalPlayer(out p)&&p&&p.HQ;
         }
+        // A runway supplies a heading for an airborne arrival. Smaller fixed
+        // fields can instead dispatch from a hangar or a vertical landing pad.
+        static Airbase.Runway ReferenceStrip(Airbase field)
+        {
+            Airbase.Runway best=null;
+            foreach(var r in field.runways??Array.Empty<Airbase.Runway>())
+            {
+                if(r==null||!r.Start||!r.End||(!r.Takeoff&&!r.Landing)||
+                    Vector3.ProjectOnPlane(r.End.position-r.Start.position,Vector3.up).sqrMagnitude<1)continue;
+                if(best==null||(r.Takeoff!=best.Takeoff?r.Takeoff:r.Length>best.Length))best=r;
+            }
+            return best;
+        }
+        internal static bool LandField(Airbase b)
+        {
+            if(!b||!b.isActiveAndEnabled||b.AttachedAirbase||b.disabled||b.UnitDestroyed()||!b.CurrentHQ||!b.center)return false;
+            // Keep damage to hangars meaningful. Unimproved strips have no
+            // hangars at all, unlike a field whose shelters were knocked out.
+            if(b.hangars.Count!=0)return b.AnyHangarsAvailable();
+            return ReferenceStrip(b)!=null||b.verticalLandingPoints!=null&&
+                b.verticalLandingPoints.Any(p=>p!=null&&p.point&&p.IsAvailable());
+        }
         internal static IEnumerable<Airbase> Fields(FactionHQ hq)
-            =>hq.GetAirbases().Where(b=>b&&b.CurrentHQ==hq&&!b.disabled&&!b.UnitDestroyed()&&b.runways!=null&&b.runways.Any(x=>x!=null&&x.Takeoff&&x.Length>700))
-             .OrderByDescending(b=>b.runways.Max(x=>x.Length));
+            =>hq.GetAirbases().Where(b=>LandField(b)&&b.CurrentHQ==hq)
+             .OrderByDescending(b=>ReferenceStrip(b)?.Length??0);
+        internal static bool AirSlot(Airbase field,out Vector3 position,out Quaternion rotation)
+        {
+            position=default;rotation=Quaternion.identity;
+            if(!LandField(field))return false;
+            var strip=ReferenceStrip(field);
+            var origin=strip==null?field.center.position:(strip.End.position+strip.Start.position)*.5f;
+            var inbound=Vector3.ProjectOnPlane(-origin.ToGlobalPosition().AsVector3(),Vector3.up);
+            var axis=strip==null?inbound.normalized:
+                Vector3.ProjectOnPlane(strip.End.position-strip.Start.position,Vector3.up).normalized;
+            if(axis.sqrMagnitude<.5f)axis=Vector3.forward;
+            if(Vector3.Dot(inbound,axis)<0)axis=-axis;
+            rotation=Quaternion.LookRotation(axis);
+            // Custom field markers can be placed below terrain. Check the
+            // first 30 seconds of travel as well as the initial wingspan.
+            if(Physics.Raycast(origin+Vector3.up*6000,Vector3.down,out var surface,6000,
+                PhysicsLayers.StaticsMask,QueryTriggerInteraction.Ignore))origin.y=surface.point.y;
+            int obstacles=PhysicsLayers.DefaultMask|PhysicsLayers.StaticsMask|PhysicsLayers.ShipsMask;
+            var close=field.CurrentHQ.GetActiveAircraft(false);
+            for(int i=0;i<6;i++)
+            {
+                var candidate=origin+Vector3.up*(2600+i*525);
+                if(candidate.ToGlobalPosition().AsVector3().y>14000)break;
+                if(close.Any(a=>a&&!a.disabled&&(candidate-a.transform.position).sqrMagnitude<520*520))continue;
+                if(Physics.CheckCapsule(candidate,candidate+axis*4350,187,obstacles,QueryTriggerInteraction.Ignore))continue;
+                position=candidate;
+                return true;
+            }
+            return false;
+        }
         internal static string Available(Player crew,Airbase field,bool ai,Sortie kit)
         {
-            if(!crew||!crew.HQ||!field||field.CurrentHQ!=crew.HQ||field.disabled||field.UnitDestroyed())return "No friendly departure";
+            if(!crew||!crew.HQ||!LandField(field)||field.CurrentHQ!=crew.HQ)return "No friendly departure";
             if(kit.error!=null)return kit.error;
             if(!Wing.Permitted(Plugin.Type,crew.HQ))return "AC-91 restricted";
             if(crew.Aircraft||crew.AircraftSpawnPending)return "Already assigned";
@@ -43,23 +94,8 @@ namespace AirborneCarrier
                 if(!Berths.Valid(manifest.port,team)||!Berths.Valid(manifest.starboard,team))return "Check the air wing and stores";
             }
             else if(!Wing.Permitted(Wing.Type(port),team)||!Wing.Permitted(Wing.Type(starboard),team))return "Wing restricted by mission";
-            var strip=field.runways.Where(x=>x!=null&&x.Takeoff).OrderByDescending(x=>x.Length).First();
-            Vector3 axis=Vector3.ProjectOnPlane(strip.End.position-strip.Start.position,Vector3.up).normalized;
-            Vector3 origin=(strip.End.position+strip.Start.position)*.5f;
-            Vector3 right=Vector3.Cross(Vector3.up,axis);
-            if(Vector3.Dot(origin.ToGlobalPosition().AsVector3(),right)>0)axis=-axis;
-            var rotation=Quaternion.LookRotation(axis);
-            var position=origin+Vector3.up*2600;
-            var close=team.GetActiveAircraft(false);
-            bool slot=false;
-            for(int i=0;i<6;i++)
-            {
-                position=origin+Vector3.up*(2600+i*525);
-                if(close.Any(a=>a&&!a.disabled&&(position-a.transform.position).sqrMagnitude<520*520))continue;
-                if(Physics.CheckSphere(position,187,~0,QueryTriggerInteraction.Ignore))continue;
-                slot=true;break;
-            }
-            if(!slot)return "Airspace occupied";
+            if(!AirSlot(field,out var position,out var rotation))return "Airspace occupied";
+            var axis=rotation*Vector3.forward;
             var flight=kit.Launch(ai?null:crew,team,position,rotation,axis*145);
             if(!flight)return "Air start refused";
             carrier=flight.GetComponent<Palisade>();
