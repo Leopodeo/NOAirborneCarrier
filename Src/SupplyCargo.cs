@@ -42,7 +42,7 @@ namespace AirborneCarrier
             return null;
         }
 
-        static UnitDefinition AtRamp(UnitCargo cargo)
+        static CarriedUnit AtRamp(UnitCargo cargo)
         {
             if(!cargo||!cargo.IsAttached()||cargo.GetAmmoLoaded()<=0||
                 Native.Get<bool>(cargo,"serverDropPending"))return null;
@@ -53,7 +53,7 @@ namespace AirborneCarrier
             CarriedUnit rear=null;
             foreach(var item in Native.Get<List<CarriedUnit>>(cargo,"carriedUnits"))
                 if(item&&(!rear||item.transform.localPosition.z<rear.transform.localPosition.z))rear=item;
-            return rear&&rear.gameObject.activeSelf&&Native.Get<float>(rear,"hitPoints")>0?rear.GetDefinition():null;
+            return rear&&rear.gameObject.activeSelf&&Native.Get<float>(rear,"hitPoints")>0?rear:null;
         }
 
         struct Package
@@ -61,6 +61,7 @@ namespace AirborneCarrier
             internal WeaponStation station;
             internal byte index;
             internal UnitCargo cargo;
+            internal CarriedUnit pallet;
             internal Container sling;
             internal bool fuel;
             internal float kg;
@@ -72,6 +73,18 @@ namespace AirborneCarrier
             // A hanging load occupies the lift approach. The transport must
             // line up at the internal unloading height on a separate pass.
             bool suspended=Native.Get<Unit>(a,"slungUnit");
+            // A split hold has a forward and an aft station. Once on deck
+            // only the aft occupied one can discharge through the ramp.
+            UnitCargo rear=null;
+            float z=float.MaxValue;
+            if(!suspended)
+                foreach(var station in a.weaponStations)
+                foreach(var weapon in station.Weapons)
+                {
+                    if(!(weapon is UnitCargo bay)||!bay||!bay.IsAttached()||bay.GetAmmoLoaded()<=0)continue;
+                    float at=a.transform.InverseTransformPoint(bay.transform.position).z;
+                    if(at<z){z=at;rear=bay;}
+                }
             foreach(var station in a.weaponStations)
             for(int i=0;i<station.Weapons.Count;i++)
             {
@@ -79,16 +92,20 @@ namespace AirborneCarrier
                 if(!weapon)continue;
                 var cargo=weapon as UnitCargo;
                 var sling=weapon is SlingloadHook hook?Suspended(a,hook):null;
-                if(!sling&&(!cargo||suspended))continue;
-                var d=cargo?AtRamp(cargo):sling.definition;
+                if(!sling&&(!cargo||suspended||cargo!=rear))continue;
+                var pallet=cargo?AtRamp(cargo):null;
+                if(cargo&&!pallet)continue;
+                var d=cargo?pallet.GetDefinition():sling.definition;
                 if(!Payload(d,sling,out bool fuel,out float kg))continue;
                 if(ship&&(fuel?FuelRoom(ship)<1:Magazine-ship.magazine<1&&Restock(ship,null,kg)<=0))continue;
-                next=new Package{station=station,index=(byte)i,cargo=cargo,sling=sling,fuel=fuel,kg=kg};
+                next=new Package{station=station,index=(byte)i,cargo=cargo,pallet=pallet,sling=sling,fuel=fuel,kg=kg};
                 return true;
             }
             return false;
         }
         internal static bool HasLoad(Aircraft donor)=>Find(donor,null,out _);
+        internal static CarriedUnit NextPallet(Palisade ship,Aircraft donor)
+            =>Find(donor,ship,out var package)?package.pallet:null;
         internal static bool CanDeliver(Palisade ship,Aircraft donor)=>ship&&ship.Active&&donor&&
             donor.NetworkHQ==ship.plane.NetworkHQ&&Find(donor,ship,out _);
 
@@ -168,13 +185,13 @@ namespace AirborneCarrier
         }
         static bool Connected(Aircraft plane)=>!DeckLink.Online||!plane.Player||plane.LocalSim||
             DeckLink.Subscribed(plane.Player.Owner);
-        internal static bool Transfer(Palisade ship,Aircraft donor,out float stores,out float fuel)
+        internal static bool Transfer(Palisade ship,Aircraft donor,out float stores,out float fuel,int packages=64)
         {
             stores=fuel=0;
             if(!ship||!ship.Active||!ship.plane.IsServer||!donor||!donor.IsServer||
                 !DeckLink.Allowed||!Connected(ship.plane)||!Connected(donor)||donor.NetworkHQ!=ship.plane.NetworkHQ)return false;
             var plane=ship.plane;
-            for(int n=0;n<64&&Find(donor,ship,out var item);n++)
+            for(int n=0;n<packages&&Find(donor,ship,out var item);n++)
             {
                 var receipt=new SupplyReceipt{carrier=plane.NetId,donor=donor.NetId,station=item.station.Number,index=item.index};
                 if(item.sling&&!item.sling.IsServer)break;

@@ -58,6 +58,22 @@ namespace AirborneCarrier
                 var id=entry.Key;
                 var t=entry.Value;
                 if(!t)continue;
+                if(id.StartsWith("cmd")||id.StartsWith("pad"))
+                {
+                    var v=id.StartsWith("cmd")?terminalFace:padFace;
+                    t.localPosition=Vector3.MoveTowards(t.localPosition,homes[id]+v*Vector3.forward*(pressed&&lastPressed==id?.0052f:0),dt*.095f);
+                    continue;
+                }
+                if(id.StartsWith("guard")||id.StartsWith("start")||id.StartsWith("dial"))
+                {
+                    bool dial=id.StartsWith("dial"),fuel=id.StartsWith("start");
+                    int n=id[id.Length-1]-'0';
+                    var rot=dial?padFace:fuel?overhead:terminalFace;
+                    bool on=!dial&&(fuel?!Cut(n):n==0?WeaponsArmed:n==1?GunsEnabled:n==2?LaserEnabled:VlsEnabled);
+                    var turn=Quaternion.AngleAxis(dial?dialTurn[n]:on?72:0,rot*(dial?Vector3.forward:Vector3.right));
+                    t.localRotation=Quaternion.RotateTowards(t.localRotation,turn,dt*725);
+                    continue;
+                }
                 if(id.StartsWith("key")||id.StartsWith("page")||id.StartsWith("release"))
                 {
                     bool push=pressed&&(id==lastPressed||lastPressed=="release"&&id.StartsWith("release"));

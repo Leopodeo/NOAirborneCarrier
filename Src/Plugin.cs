@@ -11,13 +11,13 @@ using NuclearOption.SavedMission;
 using Mirage;
 using U=UnityEngine.Object;
 
-[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 [assembly: AssemblyTitle("NOAirborneCarrier — AC-91 Palisade")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("PalisadeChecks")]
 
 namespace AirborneCarrier
 {
-    [BepInPlugin("no.airbornecarrier.palisade","NOAirborneCarrier","1.5.1")]
+    [BepInPlugin("no.airbornecarrier.palisade","NOAirborneCarrier","1.6.0")]
     public sealed class Plugin:BaseUnityPlugin
     {
         internal const string Key="AC91_Palisade";
@@ -59,6 +59,8 @@ namespace AirborneCarrier
             MapLaunch.Install(Hooks);
             Hands.Install(Hooks);
             Vls.Install(Hooks);
+            MarineGuns.Install(Hooks);
+            Palisade.InstallFlaps(Hooks);
             PalisadeAudio.Install(Hooks);
             HudCleanup.Install(Hooks);
             Startup.Install(Hooks);

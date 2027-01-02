@@ -84,6 +84,7 @@ namespace AirborneCarrier
                 }
             }
             plane.onSetGear+=OnGear;
+            plane.onInitialize+=ConnectGroundPower;
             plane.onInitialize+=PrepareStartup;
         }
         void OnGear(Aircraft.OnSetGear e)
@@ -201,6 +202,7 @@ namespace AirborneCarrier
                 rebalance=false;
                 plane.RecalcInertiaTensor();
             }
+            if(bound)EngineeringTick();
             InstrumentUpdate();
             StartupUpdate();
             PracticeStart();

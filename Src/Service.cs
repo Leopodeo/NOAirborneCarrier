@@ -27,10 +27,14 @@ namespace AirborneCarrier
     {
         void Replenish()
         {
-            var a=guest;
-            message=null;
-            bool measured=a.LocalSim||Time.unscaledTime-sampleTime<4;
-            float start=a.LocalSim?a.GetFuelQuantity():arrivalFuel;
+            ServiceGuest(ship,guest,label,guest.LocalSim||Time.unscaledTime-sampleTime<4,
+                guest.LocalSim?guest.GetFuelQuantity():arrivalFuel,out message,out fuelTransferred,out ordnance);
+        }
+        internal static void ServiceGuest(Palisade ship,Aircraft a,string label,bool measured,float start,
+            out string message,out float fuelTransferred,out float ordnance)
+        {
+            var carrier=ship.plane;
+            message=null;fuelTransferred=ordnance=0;
             float capacity=a.GetFuelTanks().Sum(t=>t?t.GetCapacity():0);
             float request=Max(0,capacity*a.fuelLevel-start);
             if(!measured)message="Fuel reading unavailable";

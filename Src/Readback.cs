@@ -23,28 +23,31 @@ namespace AirborneCarrier
             ack=ship.issuedFuel;
             mode=(byte)((ship.isolated<<2)|(ship.Powered?0:64));
             if(!ship.guided)return;
-            mode|=(byte)(ship.turning?2:1);
-            speed=(byte)Clamp(RoundToInt(ship.targetSpeed),100,178);
+            mode|=(byte)(ship.turning?ship.leftOrbit?130:2:1);
+            speed=(byte)(ship.liftHold?90:Clamp(RoundToInt(ship.targetSpeed),100,178));
             altitude=(ushort)Clamp(RoundToInt(ship.targetAltitude),650,14000);
             course=(ushort)RoundToInt(Repeat(ship.course,360)*10);
             if(!ship.turning)return;
             var delta=ship.station.ToLocalPosition()-ship.transform.position;
             delta.y=0;
             bearing=(ushort)RoundToInt(Repeat(Atan2(delta.x,delta.z)*Rad2Deg,360)*10);
-            distance=(ushort)Clamp(RoundToInt(delta.magnitude),7000,12500);
+            distance=(ushort)Clamp(RoundToInt(delta.magnitude),Palisade.MinOrbit,Palisade.MaxOrbit);
         }
         internal void FollowDirector(Palisade ship)
         {
             ship.ownerPower=(mode&64)==0;ship.SetGenerators((mode>>2)&15);
             ship.guided=(mode&3)==1||(mode&3)==2;
             ship.turning=(mode&3)==2;
+            ship.leftOrbit=ship.turning&&(mode&128)!=0;
+            ship.liftHold=ship.guided&&!ship.turning&&speed==90;
             if(!ship.guided)return;
             ship.targetSpeed=Clamp((float)speed,100,178);
             ship.targetAltitude=Clamp((float)altitude,650,14000);
             ship.course=Repeat(course*.1f,360);
             if(!ship.turning)return;
             float theta=bearing*.1f*Deg2Rad;
-            var offset=new Vector3(Sin(theta),0,Cos(theta))*Clamp((float)distance,7000,12500);
+            ship.OrbitRadius=Clamp((float)distance,Palisade.MinOrbit,Palisade.MaxOrbit);
+            var offset=new Vector3(Sin(theta),0,Cos(theta))*ship.OrbitRadius;
             ship.station=(ship.transform.position+offset).ToGlobalPosition();
         }
     }

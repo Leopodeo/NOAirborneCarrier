@@ -9,9 +9,9 @@ namespace AirborneCarrier
 {
     // One installation on the centre spine. The two lower bays begin at |x|=5.3.
     // The panels here are made from the carrier's original upper skin triangles.
-    public sealed class SupplyLiftArt : MonoBehaviour
+    public sealed partial class SupplyLiftArt : MonoBehaviour
     {
-        const float HalfX=4.02f, HalfZ=6.32f;
+        const float HalfX=4.02f, Aft=6.32f, Bow=8.52f, Throat=2.36f, Receiver=18.40f;
         internal const float Lower=5.75f, Upper=9.55f;
         static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
 
@@ -21,7 +21,7 @@ namespace AirborneCarrier
         int previous=-1;
         float lastDoor=-1,lastHigh=-1;
         internal Transform Table=>table;
-        internal bool Carrying=>pallet&&pallet.gameObject.activeSelf;
+        internal bool Carrying=>(pallet&&pallet.gameObject.activeSelf)||(parcel&&parcel.gameObject.activeSelf);
 
         internal static void Build(AeroPart keel)
         {
@@ -36,7 +36,7 @@ namespace AirborneCarrier
             var recess=new Part();
             var windows=new Part();
             var light=new Part();
-            var lids=new[]{new Part(),new Part()};
+            var lids=new[]{new Part(),new Part(),new Part(),new Part()};
             roof.Cut(lids);
             Frame(roof,rim,windows);
             Chamber(roof,recess,light);
@@ -51,6 +51,7 @@ namespace AirborneCarrier
             // Every aircraft instance shares the result, with its own transforms.
             var art=keel.gameObject.AddComponent<SupplyLiftArt>();
             var mount=Node(keel.transform,"Supply lift / receiving station");
+            art.FitReceiver(roof,mount,rim,windows,lids,paint);
             rim.Fit(mount,"Pressure frame",paint);
             art.indicators=windows.Fit(mount,"Approach signals",paint);
             art.aft=lids[0].Fit(mount,"Aft shutter",paint).transform;
@@ -60,6 +61,7 @@ namespace AirborneCarrier
             art.stems=rods.Fit(art.well,"Hydraulic columns",paint).transform;
             art.table=plate.Fit(art.well,"Receiving table",paint).transform;
             art.pallet=stores.Fit(art.table,"Secured supplies",paint).transform;
+            art.FitRestraints(paint);
             art.Pose(0,0,0);
             roof.Commit();
         }
@@ -83,15 +85,16 @@ namespace AirborneCarrier
                 lastDoor=clear;lastHigh=high;
                 float unlock=Clamp01(clear/.14f);
                 float slide=Clamp01((clear-.14f)/.86f);
-                // Release the seal before sliding into the two angled pockets
-                // between the guide rails and the cambered upper skin.
-                forward.localPosition=Z*(6.40f*slide)+Y*(.30f*slide-.17f*unlock);
-                aft.localPosition=-Z*(6.40f*slide)-Y*(.17f*unlock+.72f*slide);
+                // Open both leaves into the bow pocket. The aft leaf travels on
+                // a lower set of rails, leaving the store chute unobstructed.
+                forward.localPosition=Z*((Bow+.08f)*slide)+Y*(.16f*slide-.20f*unlock);
+                aft.localPosition=Z*((Bow+Aft+.08f)*slide)-Y*(.53f*unlock);
                 table.localPosition=Y*Lerp(Lower,Upper,high);
                 stems.localPosition=Y*5.31f;
                 stems.localScale=new Vector3(1,.21f+(Upper-Lower)*high,1);
                 bool open=clear>.0001f;
                 if(well.gameObject.activeSelf!=open)well.gameObject.SetActive(open);
+                if(high<.999f&&docked)Landing(0,0,false,false);
             }
             if(pallet.gameObject.activeSelf!=cargo)pallet.gameObject.SetActive(cargo);
             if(previous==signal)return;
@@ -129,7 +132,7 @@ namespace AirborneCarrier
                 {
                     var a=Point(input[i]);var b=Point(input[i+1]);var c=Point(input[i+2]);
                     if(Max(a.x,Max(b.x,c.x))< -4.7f||Min(a.x,Min(b.x,c.x))>4.7f||
-                       Max(a.z,Max(b.z,c.z))< -7.1f||Min(a.z,Min(b.z,c.z))>7.1f||
+                       Max(a.z,Max(b.z,c.z))< -Receiver-.6f||Min(a.z,Min(b.z,c.z))>Bow+.6f||
                        Min(a.y,Min(b.y,c.y))<5.5f)continue;
                     near.Add(i);
                 }
@@ -197,6 +200,7 @@ namespace AirborneCarrier
                 var polygon=new List<int>(10);
                 var within=new List<int>(10);
                 var beyond=new List<int>(10);
+                var south=new List<int>(10);
                 int local=0;
                 for(int i=0;i<input.Length;i+=3)
                 {
@@ -208,20 +212,35 @@ namespace AirborneCarrier
                     local++;
                     var p=Point(a);var q=Point(b);var r=Point(c);
                     if(Min(p.x,Min(q.x,r.x))>=HalfX||Max(p.x,Max(q.x,r.x))<=-HalfX||
-                       Min(p.z,Min(q.z,r.z))>=HalfZ||Max(p.z,Max(q.z,r.z))<=-HalfZ)
+                       Min(p.z,Min(q.z,r.z))>=Bow||Max(p.z,Max(q.z,r.z))<=-Receiver)
                     {
                         output.Add(a);output.Add(b);output.Add(c);continue;
                     }
                     polygon.Clear();polygon.Add(a);polygon.Add(b);polygon.Add(c);
                     for(int k=0;k<4&&polygon.Count>=3;k++)
                     {
-                        Divide(polygon,within,beyond,k<2?0:2,k%2==0?1:-1,k<2?HalfX:HalfZ);
+                        Divide(polygon,within,beyond,k<2?0:2,k%2==0?1:-1,k<2?HalfX:k==2?Bow:Receiver);
                         Emit(beyond,null);
                         var swap=polygon;polygon=within;within=swap;
                     }
                     if(polygon.Count<3)continue;
-                    Divide(polygon,within,beyond,2,1,0);
-                    Emit(within,lids[0]);Emit(beyond,lids[1]);
+                    // A narrower opening aft of the flight platform receives
+                    // freight through independent laterally retracting covers.
+                    Divide(polygon,within,beyond,2,1,-Aft);
+                    if(beyond.Count>=3)
+                    {
+                        Divide(beyond,south,polygon,2,1,0);
+                        Emit(south,lids[0]);Emit(polygon,lids[1]);
+                    }
+                    if(within.Count<3)continue;
+                    Divide(within,polygon,beyond,0,1,Throat);
+                    Emit(beyond,null);
+                    if(polygon.Count<3)continue;
+                    Divide(polygon,within,beyond,0,-1,Throat);
+                    Emit(beyond,null);
+                    if(within.Count<3)continue;
+                    Divide(within,polygon,beyond,0,1,0);
+                    Emit(polygon,lids[2]);Emit(beyond,lids[3]);
                 }
             }
             internal void Commit()
@@ -367,16 +386,20 @@ namespace AirborneCarrier
             // Fixed seal and low-profile approach lamps outside the moving load.
             for(int s=-1;s<=1;s+=2)
             {
-                float x=s*(HalfX+.164f),z=s*(HalfZ+.137f);
-                rim.Roof(roof,x-.162f,x+.162f,-6.59f,6.59f,.015f,seal,2,24);
-                rim.Roof(roof,x-.139f,x+.139f,-6.55f,6.55f,.028f,rail,2,24);
-                rim.Roof(roof,x-.119f,x+.119f,-6.51f,6.51f,.035f,edge,2,24);
-                rim.Roof(roof,-HalfX,HalfX,z-.136f,z+.136f,.014f,seal,26);
-                rim.Roof(roof,-HalfX,HalfX,z-.109f,z+.109f,.027f,rail,26);
-                rim.Roof(roof,-HalfX,HalfX,z-.089f,z+.089f,.036f,edge,26);
-                for(int j=-4;j<=4;j++)
+                float x=s*(HalfX+.164f),z=s*((s>0?Bow:Aft)+.137f);
+                rim.Roof(roof,x-.162f,x+.162f,-6.59f,Bow+.27f,.015f,seal,2,28);
+                rim.Roof(roof,x-.139f,x+.139f,-6.55f,Bow+.23f,.028f,rail,2,28);
+                rim.Roof(roof,x-.119f,x+.119f,-6.51f,Bow+.19f,.035f,edge,2,28);
+                for(int i=-1;i<=1;i+=2)
                 {
-                    float at=j*1.418f;
+                    float lo=i<0?-HalfX:s<0?Throat:0,hi=i<0?(s<0?-Throat:0):HalfX;
+                    rim.Roof(roof,lo,hi,z-.136f,z+.136f,.014f,seal,13);
+                    rim.Roof(roof,lo,hi,z-.109f,z+.109f,.027f,rail,13);
+                    rim.Roof(roof,lo,hi,z-.089f,z+.089f,.036f,edge,13);
+                }
+                for(int j=-4;j<=6;j++)
+                {
+                    float at=j*1.354f-.18f;
                     rim.Roof(roof,x-.101f,x+.101f,at-.35f,at+.35f,.047f,shadow,2,2);
                     if(j%2==0)
                         lights.Roof(roof,x-.057f,x+.057f,at-.254f,at+.254f,.06f,white,1,2,Lens);
@@ -394,6 +417,7 @@ namespace AirborneCarrier
                     float k=i*3.48f;
                     rim.Roof(roof,k-.37f,k+.37f,z-.079f,z+.079f,.046f,shadow,3);
                     lights.Roof(roof,k-.292f,k+.292f,z-.042f,z+.042f,.057f,white,3,1,Lens);
+                    if(s<0)continue;
                     for(int j=0;j<5;j++)
                     {
                         float u=i*(.20f+j*.537f);
@@ -405,7 +429,7 @@ namespace AirborneCarrier
 
         static void Shutter(Crown roof,Part leaf,int sign)
         {
-            float lo=sign<0?-HalfZ:0,hi=sign<0?0:HalfZ;
+            float lo=sign<0?-Aft:0,hi=sign<0?0:Bow;
             Vector3 P(float x,float z)=>new Vector3(x,roof.Top(x,z),z);
             void Edge(Vector3 a,Vector3 b,int steps)
             {
@@ -441,28 +465,24 @@ namespace AirborneCarrier
                 }
                 float u=2.62f*s;
                 leaf.Roof(roof,u-.71f,u+.71f,sign*.169f-.064f,sign*.169f+.064f,.017f,band,6);
-                float l=sign*(HalfZ-.041f);
+                float l=sign*((sign<0?Aft:Bow)-.041f);
                 leaf.Roof(roof,1.99f*s-1.98f,1.99f*s+1.98f,l-.036f,l+.036f,.013f,rail,14);
             }
         }
 
-        // A backed slot keeps oblique views through the gap under a moving
-        // shutter inside the machinery bay. The two pockets follow different
-        // slopes, matching the clearance above each leaf over its full travel.
-        static void Pocket(Crown roof,Part well,int s,float lip)
+        // The two roller guides under the bow accommodate both nested leaves.
+        static void Pocket(Crown roof,Part well,float lip)
         {
-            const float width=4.026f,reach=12.83f;
-            float start=lip-.024f,finish=start+(s>0?.31f:-.67f);
-            float rise=s>0?.274f:-.686f;
-            Vector3 Outer(float x)=>new Vector3(x,roof.Top(x,s*HalfZ)-.024f,s*HalfZ);
-            Vector3 delta=new Vector3(0,rise,s*(reach-HalfZ));
-            Vector3 Back(float x)=>new Vector3(x,finish,s*reach);
-            well.Face(new Vector3(0,(start+finish)*.5f,s*(reach+HalfZ)*.5f),X*(2*width),
-                      Z*(reach-HalfZ)+Y*(s*(finish-start)),shadow);
+            const float width=4.026f,reach=17.24f;
+            float start=lip-.024f,finish=start;
+            Vector3 Outer(float x)=>new Vector3(x,roof.Top(x,Bow)-.024f,Bow);
+            Vector3 delta=new Vector3(0,.29f,reach-Bow);
+            Vector3 Back(float x)=>new Vector3(x,finish,reach);
+            well.Face(new Vector3(0,start,(reach+Bow)*.5f),X*(2*width),Z*(reach-Bow),shadow);
             for(int j=0;j<20;j++)
             {
-                var a=Outer(s*Lerp(-width,width,j*.05f));
-                var b=Outer(s*Lerp(-width,width,(j+1)*.05f));
+                var a=Outer(Lerp(-width,width,j*.05f));
+                var b=Outer(Lerp(-width,width,(j+1)*.05f));
                 well.Quad(a,b,b+delta,a+delta,seal);
                 well.Quad(Back(a.x),a+delta,b+delta,Back(b.x),shadow);
             }
@@ -470,7 +490,7 @@ namespace AirborneCarrier
             {
                 var a=Outer(i*width);
                 var b=new Vector3(a.x,start,a.z);
-                if(i==s)well.Quad(Back(a.x),a+delta,a,b,seal);
+                if(i>0)well.Quad(Back(a.x),a+delta,a,b,seal);
                 else well.Quad(b,a,a+delta,Back(a.x),seal);
             }
         }
@@ -478,12 +498,12 @@ namespace AirborneCarrier
         static void Chamber(Crown roof,Part well,Part lights)
         {
             const float floor=5.305f;
-            well.Box(0,5.291f,0,8.05f,.028f,12.67f,slate);
+            well.Box(0,5.291f,(Bow-Aft)*.5f,8.05f,.028f,Bow+Aft+.03f,slate);
             // The end slots stay below the travelling underside of each leaf.
             for(int s=-1;s<=1;s+=2)
             {
-                float end=s*6.265f,wall=s*4.026f,limit=s>0?8.17f:7.19f;
-                Pocket(roof,well,s,limit);
+                float end=s*((s>0?Bow:Aft)-.055f),wall=s*4.026f,limit=7.035f;
+                if(s>0)Pocket(roof,well,limit);
                 well.Box(0,(floor+limit)*.5f,end,8.04f,limit-floor,.105f,shadow);
                 well.Box(0,limit-.054f,end,8.03f,.105f,.186f,rail,Steel);
                 for(int j=-2;j<=2;j++)
@@ -492,11 +512,11 @@ namespace AirborneCarrier
                     well.Face(new Vector3(x,6.296f,end-s*.057f),s*X*1.492f,Y*1.45f,panel);
                     well.Face(new Vector3(x,6.798f,end-s*.063f),s*X*1.114f,Y*.211f,j==0?keep:grille);
                 }
-                for(int j=-6;j<=6;j++)
+                for(int j=-6;j<=8;j++)
                 {
-                    float z=j*.963f;
+                    float z=(j+.5f)*(Bow+Aft)/15+6*(Bow+Aft)/15-Aft;
                     Vector3 Slice(float k)=>new Vector3(wall,roof.Top(wall,k)-.012f,k);
-                    var a=Slice(z-.482f);var b=Slice(z+.482f);
+                    var a=Slice(z-.495f);var b=Slice(z+.495f);
                     if(s>0){var q=a;a=b;b=q;}
                     well.Quad(new Vector3(wall,floor,a.z),a,b,new Vector3(wall,floor,b.z),panel);
                     float rib=Min(a.y,b.y)-.58f-floor;
@@ -507,7 +527,7 @@ namespace AirborneCarrier
                 }
                 for(int j=-1;j<=1;j++)
                 {
-                    float z=j*4.77f;
+                    float z=j>0?6.94f:j*4.77f;
                     float h=roof.Top(wall,z)-.64f-floor;
                     well.Box(3.92f*s,floor+h*.5f,z,.105f,h,.421f,shadow);
                     well.Box(3.80f*s,floor+h*.5f,z,.17f,h,.194f,rail,Steel);
@@ -527,11 +547,12 @@ namespace AirborneCarrier
         {
             deckPlate.Slab(3.65f,6,.265f,-.255f,0,deck,chassis);
             deckPlate.Slab(3.57f,5.91f,.278f,-.354f,-.248f,slate,seal);
+            NoseApron(deckPlate);
             for(int s=-1;s<=1;s+=2)
             {
                 for(int j=-1;j<=1;j++)
                 {
-                    float z=j*4.77f;
+                    float z=j>0?6.94f:j*4.77f;
                     deckPlate.Box(3.63f*s,-.183f,z,.102f,.295f,.467f,rail,Steel);
                     deckPlate.Face(new Vector3(3.684f*s,-.168f,z),s*Z*.374f,Y*.096f,band);
                     if(s>0)deckPlate.Box(0,-.303f,z,6.84f,.12f,.26f,shadow);
@@ -543,7 +564,7 @@ namespace AirborneCarrier
                 }
                 for(int i=-1;i<=1;i+=2)
                 {
-                    float x=s*2.97f,z=4.96f*i;
+                    float x=s*2.97f,z=i>0?6.94f:-4.96f;
                     columns.Tube(new Vector3(x,0,z),new Vector3(x,1,z),.126f,silver);
                     deckPlate.Box(x,-.293f,z,.483f,.205f,.474f,rail,Steel);
                     deckPlate.Tube(new Vector3(x,-.419f,z),new Vector3(x,-.258f,z),.185f,bronze);

@@ -23,7 +23,9 @@ namespace AirborneCarrier
                 var point=new Hardpoint{part=p,transform=socket,bayDoors=Array.Empty<BayDoor>(),BuiltInTurrets=Array.Empty<Turret>(),BuiltInWeapons=Array.Empty<Weapon>(),HardpointIndex=list.Count};
                 ClearArray(point,"pylonOptions");set.hardpoints.Add(point);list.Add(set);
             }
-            Station("Dorsal radar","KEEL",new Vector3(0,5.9f,-16.5f),"Radar_CJ1");
+            // Same socket depth below the crown, forward of the landing pad.
+            // The old station at -16.5 m now houses the aft stores conveyor.
+            Station("Dorsal radar","KEEL",new Vector3(0,8.95f,21.5f),"Radar_CJ1");
             foreach(var side in new[]{"P","S"})
             {
                 float x=side=="P"?-1:1;

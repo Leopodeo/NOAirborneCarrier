@@ -1,8 +1,20 @@
 # Palisade changelog
 
-[Download the 1.5.1 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.5.1/NOAirborneCarrier-1.5.1.zip) · [Pilot guide](README.md#first-flight) · [Compare with 1.4.1](https://github.com/Leopodeo/NOAirborneCarrier/compare/v1.4.1...v1.5.1)
+[Download the 1.6.0 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.6.0/NOAirborneCarrier-1.6.0.zip) · [Pilot guide](README.md#first-flight) · [Compare with 1.5.1](https://github.com/Leopodeo/NOAirborneCarrier/compare/v1.5.1...v1.6.0)
 
-This playtest includes the flight operations and resupply changes from the intermediate 1.5.0 build. Existing users should update the host and all private clients together to deck protocol 8.
+## 1.6.0 · Command bridge
+
+- Added an angled captain's console with seven pages. Hold Alt to operate the display, mirror it onto the center screen or tap an existing instrument to open its controls. Added working pedestal keypads and dials, overhead fuel valves, master caution, emergency power, guarded controls and a startup check.
+- Select an accessible aircraft, edit its weapons and fuel, save a preset or assign a fit to one berth or matching aircraft. A confirmed Deploy All uses assigned fits. Each lift can run independently. Added eight selectable camera views sharing one feed.
+- Added Strike Selected, automatic wing management under a human pilot, a live escort roster, queued individual recalls and recall all. Select hostile tracks in the game or on the PPI. Issued orders keep their targets until retasked or cancelled, subject to tracking and weapon checks.
+- Selecting a friendly carrier on the spawn map opens the native aircraft picker. It uses real available berths, station options and a fuel slider. Requisition draws an existing airframe and charges only for stores. A missing preview stand falls back to the carrier editor.
+- Tarantulas and Ibises can land on the upper lift, lower 90 cm and transfer containers down a roller ramp into storage. Both lower hangars remain available. Insert opens the ramp and raises the lift after service. The crew proceeds automatically after six seconds at either prompt.
+- Added individual magazine, gun and laser controls, live drum cycling, engineering diagnostics, damage inspection, electrical and fuel readouts, warnings, waypoint flight, variable orbits, flap and brake controls, and a straight resupply hold.
+- Separated engine hit paths and added ten independent weapon damage zones. Reduced armor around external systems while retaining protection against a single light center hit.
+- A fresh runway spawn now has a starting charge. The center radar stays visible as you designate targets. Use CAM → TGT for target video. Tap the SYS airframe diagram or a numbered engine to inspect it.
+- Rebalanced center blast resistance. The Argus 127 mm and Dynamo 155 mm guns can engage a tracked hostile AC-91 in addition to the ships' existing defenses.
+- Applied the mixed-resolution texture build, retaining full-size cockpit labels and central fuselage maps.
+- Private deck protocol 9 requires matching versions. Singleplayer is the primary target. See the pilot guide for multiplayer differences.
 
 ## 1.5.1 · Revolver magazines
 

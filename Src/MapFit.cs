@@ -16,6 +16,9 @@ namespace AirborneCarrier
         static int released=-1;
         internal static void Install(Harmony h)
         {
+            CarrierPicker.Install(h);
+            h.Patch(AccessTools.Method(typeof(Player),nameof(Player.RecoverAirframeInUse)),
+                prefix:new HarmonyMethod(typeof(Sortie),nameof(Sortie.ReturnLoan)));
             void Guard(Type type,string method,string prefix)=>h.Patch(AccessTools.Method(type,method),
                 prefix:new HarmonyMethod(typeof(MapLaunch),prefix));
             Guard(typeof(DynamicMap),"MapControls",nameof(MapInput));
@@ -26,7 +29,7 @@ namespace AirborneCarrier
         // NO also polls hotkeys such as slow motion outside the map controls.
         // Leave the EventSystem and the text field active while typing a name.
         static bool AllowShortcuts()=>!ManifestPanel.Naming;
-        internal static bool MapInput()=>editing==null&&released!=Time.frameCount&&!ManifestPanel.Visible;
+        internal static bool MapInput()=>editing==null&&released!=Time.frameCount&&!ManifestPanel.Visible&&!CarrierPicker.Open;
         static bool Pause()
         {
             if(MapInput())return true;

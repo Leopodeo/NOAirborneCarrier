@@ -31,7 +31,15 @@ namespace AirborneCarrier
             var point=Get<Transform>(fan,"reverseThrustTransform");
             if(point)point.position=section.pivot;
             Set(fan,"part",p);Set(nozzle,"part",p);
-            foreach(var input in Get<Array>(fan,"criticalParts"))Set(input,"part",p);
+            // The donor can subscribe to several structural sections. With a
+            // dedicated core a hit must be charged exactly once, and zero core
+            // HP must stop thrust even if the casing hasn't broken away yet.
+            var inputType=Field(fan,"criticalParts").FieldType.GetElementType();
+            var input=Activator.CreateInstance(inputType,true);
+            Set(input,"part",p);Set(input,"threshold",100f);Set(input,"weight",1f);
+            var critical=Array.CreateInstance(inputType,1);
+            critical.SetValue(input,0);
+            Set(fan,"criticalParts",critical);
             ClearArray(fan,"rotators");ClearArray(fan,"reverseThrustAnimators");
             // Number left to right in the same order used by the engine display.
             int number=(id[0]=='P'?0:4)+int.Parse(id.Substring(2));

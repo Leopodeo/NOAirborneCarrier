@@ -45,7 +45,7 @@ namespace AirborneCarrier
     // Direct launches stay on the existing map. The optional draft is scoped to the selected field.
     internal static partial class MapLaunch
     {
-        internal const float Width=167,PatrolWidth=216,Height=28;
+        internal const float Width=202,PatrolWidth=216,Height=28;
         internal static Marker patrol;
         static readonly List<Marker> markers=new List<Marker>();
         static readonly List<Rect> used=new List<Rect>();
@@ -116,7 +116,7 @@ namespace AirborneCarrier
                 r.anchoredPosition=Vector2.left*(width-3)*.5f;strip=Graphic(r,friendly);
                 r=RectOf(rect,"Aircraft");r.sizeDelta=Vector2.one*19;r.anchoredPosition=Vector2.left*(width*.5f-17);
                 image=Graphic(r,friendly);image.preserveAspect=true;
-                float dollars=side<0?64:55;
+                float dollars=side<0?64:88;
                 float label=width-40-dollars;
                 name=Label(rect,"Flight",30+(label-width)*.5f,label,TextAlignmentOptions.MidlineLeft);
                 price=Label(rect,"Cost",(width-dollars)*.5f-6,dollars,TextAlignmentOptions.MidlineRight);
@@ -141,7 +141,7 @@ namespace AirborneCarrier
                     image.sprite=type.mapIcon;
                     paired=distinguish;
                     name.text=(b==null?"CALL AI ":"FLY ")+type.code+(paired?(b.side==0?"  P":"  S"):"");
-                    price.text=UnitConverter.ValueReading(cost);
+                    price.text=b==null?UnitConverter.ValueReading(cost):cost>0?"STORES "+UnitConverter.ValueReading(cost):"REQUISITION";
                 }
                 strip.color=image.color=friendly;
                 name.color=Color.white;price.color=Panel.green;
@@ -184,6 +184,7 @@ namespace AirborneCarrier
             internal readonly Palisade ship;
             internal readonly Airbase field;
             internal readonly MapFit fit;
+            internal readonly LaunchLabel select;
             readonly float width;
             internal readonly RectTransform root;
             internal readonly Row[] rows;
@@ -200,6 +201,19 @@ namespace AirborneCarrier
                 body=RectOf(root,"Departures");
                 rows=site?new[]{new Row(body,-1)}:new[]{new Row(body,0),new Row(body,1)};
                 if(site)fit=new MapFit(this,body);
+                else
+                {
+                    var rect=RectOf(body,"Select aircraft");
+                    rect.sizeDelta=new Vector2(width,Height);
+                    select=ButtonOn(rect);
+                    var title=Label(rect,"Carrier",0,width-8,TextAlignmentOptions.Midline);
+                    title.text="AC-91   SELECT AIRCRAFT";title.color=Panel.green;
+                    select.onClick.AddListener(()=>
+                    {
+                        if(select&&select.isActiveAndEnabled&&MapInput()&&Available(out var pilot)&&Live(ship,pilot))
+                            Operations.Action(()=>CarrierPicker.Show(ship,pilot));
+                    });
+                }
                 // Informational only. The map underneath still receives drags.
                 caption=RectOf(body,"Flight conditions");caption.sizeDelta=new Vector2(width,20);
                 Graphic(caption,new Color(.025f,.075f,.105f,.94f));
@@ -231,7 +245,7 @@ namespace AirborneCarrier
                 if(!loaded){Explain("NO AIRCRAFT ABOARD",false);return;}
                 if(type==null){Explain("HIGHER RANK TO FLY",true);return;}
                 bool low=p.Allocation+.0001f<cost+lowest;
-                Explain(type+(low?" +":" FLIGHT  +")+UnitConverter.ValueReading(lowest)+(low?"  LOW FUNDS":""),low);
+                Explain(type+(low?" +":" STORES  +")+UnitConverter.ValueReading(lowest)+(low?"  LOW FUNDS":""),low);
             }
             void Refresh(Player p)
             {
@@ -266,7 +280,13 @@ namespace AirborneCarrier
                     }
                     r.Hide();
                 }
-                if(count==0&&ship.plane.radarAlt>40)
+                // Keep the native picker reachable even when a preset exceeds
+                // the pilot's allowance. They may fit less costly stores.
+                bool picker=ship.plane.radarAlt>40&&CarrierPicker.HasStock(ship,p);
+                select.gameObject.SetActive(picker);
+                bool empty=count==0;
+                if(picker)((RectTransform)select.transform).anchoredPosition=Vector2.down*(Height+2)*count++;
+                if(empty&&ship.plane.radarAlt>40)
                 {
                     string reason=denial??(a.Busy||b.Busy?"Lift in use":port??starboard??"Unavailable");
                     if(reason=="Insufficient allocation")reason="Low funds";
@@ -404,6 +424,7 @@ namespace AirborneCarrier
                 (!DeckLink.Client||ship.linked);
         internal static void Reset()
         {
+            CarrierPicker.ReleaseMap();
             EndEdit();
             if(surface){surface.gameObject.SetActive(false);U.Destroy(surface.gameObject);}
             surface=null;font=null;map=null;faction=null;patrol=null;markers.Clear();used.Clear();contacts.Clear();scanAt=0;
@@ -434,6 +455,7 @@ namespace AirborneCarrier
                     if(old){old.gameObject.SetActive(false);U.Destroy(old.gameObject);}
                     markers.RemoveAt(i);
                 }
+            CarrierPicker.SelectMap(p);
             used.Clear();
             friendly=ThemeManager.Active.ColorTheme.MapIconFriendly;
             foreach(var ship in Palisade.Fleet)

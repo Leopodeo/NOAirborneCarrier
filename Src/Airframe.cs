@@ -70,6 +70,7 @@ namespace AirborneCarrier
                     Configure(section,part);
                 }
                 ConfigureSystems();
+                EquipmentSections();
                 foreach(var item in retained)
                     if(item&&item.parent==t&&item!=front.transform&&item.name!="contactSparks"&&item.name!="AircraftAudio"&&item.name!="UnderTerrainCheckPoint")
                         U.DestroyImmediate(item.gameObject);
@@ -117,7 +118,7 @@ namespace AirborneCarrier
                 var panel=station?Get<GameObject>(station,"tacScreenUIPrefab"):null;
                 if(panel)ship.bootLayout=panel.GetComponentInChildren<BootHandler>(true);
                 obj.SetActive(true);
-                if(obj.GetComponentsInChildren<AeroPart>(true).Length!=52)throw new InvalidOperationException("Bad section count");
+                if(obj.GetComponentsInChildren<AeroPart>(true).Length!=Assets.Sections.Count+10)throw new InvalidOperationException("Bad section count");
             }
             catch{U.Destroy(library);throw;}
         }
@@ -158,18 +159,23 @@ namespace AirborneCarrier
                     blastArmor=blast,blastTolerance=shock,fireTolerance=fire};
             switch(role)
             {
-                case "KEEL":   return Plate(210,500,210,160,6);
-                case "BOW":    return Plate(180,340,180,115,5);
-                case "PLENUM": return Plate(165,190,145,85,4);
-                case "BAY":    return Plate(165,170,140,80,4);
-                case "STERN":  return Plate(145,150,130,70,3);
-                case "ROOT":   return Plate(130,125,120,60,3);
-                case "MID":    return Plate(90,80,95,38,2.5f);
-                case "NOSE":   return Plate(85,65,90,35,2);
+                // Protect the central load path against one light missile.
+                // Shelters, aircraft systems and the outer wing are much softer.
+                case "KEEL":   return Plate(165,250,140,28,4.5f);
+                case "BOW":    return Plate(145,154,115,29,3);
+                case "PLENUM": return Plate(76,54,72,26,2);
+                case "BAY":    return Plate(92,75,85,32,2.5f);
+                case "STERN":  return Plate(90,68,85,31,2);
+                case "ROOT":   return Plate(86,64,80,32,2);
+                case "MID":    return Plate(52,42,60,19,1.5f);
+                case "NOSE":   return Plate(50,35,52,16,1.5f);
                 case "OUT":
-                case "FIN":    return Plate(60,48,75,24,2);
-                case "ENGINE":
-                case "HATCH":  return Plate(45,34,65,20,1.5f);
+                case "FIN":    return Plate(36,29,44,12,1.3f);
+                case "ENGINE": return Plate(22,14,32,6,1);
+                case "LASER":  return Plate(16,10,26,4,1);
+                case "CRAM":   return Plate(32,14,34,6,1);
+                case "VLS":    return Plate(48,22,45,11,1.4f);
+                case "HATCH":  return Plate(36,25,48,14,1.25f);
                 default:       return Plate(15,14,40,5,1);
             }
         }
@@ -182,6 +188,7 @@ namespace AirborneCarrier
                 bool joint=sh.part.StartsWith("HATCH.")||parent.GetComponent<ControlSurface>()!=null;
                 if(sh.hull&&!sh.part.StartsWith("GEAR."))
                 {
+                    if(EngineVolumes(sh,parent))continue;
                     // The native damage lookup resolves the component on the same transform.
                     // Bake the local rest offset into collision vertices, not into the section pivot.
                     var hit=parent.gameObject.AddComponent<MeshCollider>();

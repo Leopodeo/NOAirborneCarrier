@@ -7,7 +7,7 @@ $release = & .\Tools\Release.ps1
 & .\Tools\Install.ps1 -Archive $release.Archive -Game 'D:\SteamLibrary\steamapps\common\Nuclear Option'
 #>
 [CmdletBinding()]
-param([ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$Version = '1.5.1')
+param([ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$Version = '1.6.0')
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem

@@ -186,7 +186,12 @@ namespace AirborneCarrier
                     GameplayUI.i.GameMessage($"Return in {seconds} s   Join behind and below, gear up   {Plugin.Assist.Value} for assist");
                 }
             }
-            if(SupplyCargo.IsDonor(plane)){lane=null;return;}
+            if(SupplyCargo.IsDonor(plane))
+            {
+                lane=null;
+                if(Input.GetKeyDown(Plugin.Assist.Value))SupplyLift.Nearby(plane)?.PilotCommand(plane);
+                return;
+            }
             bool approach=false;
             var old=lane;
             lane=Assigned(a)??Find(a,out approach);

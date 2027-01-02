@@ -6,6 +6,19 @@ namespace AirborneCarrier
     {
         // One generator switch per opposing pair. The battery, draw curve,
         // recharge and auxiliary loads remain on the native power supply.
+        bool groundConnected;
+        // The native battery otherwise starts at zero on the ground. Give
+        // a freshly parked hull one starting charge. No refills on relight,
+        // re-entry, equipment isolation or damage.
+        void ConnectGroundPower()
+        {
+            if(groundConnected)return;
+            groundConnected=true;
+            var supply=plane.GetPowerSupply();
+            if(!supply||!plane.IsLanded()||supply.GetCharge()>.001f)return;
+            Native.Set(supply,"charge",Native.Get<float>(supply,"maxCharge")*.30f);
+            supply.enabled=true;
+        }
         internal int isolated;
         internal bool ownerPower=true;
         internal bool Powered

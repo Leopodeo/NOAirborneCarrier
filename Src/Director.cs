@@ -28,6 +28,10 @@ namespace AirborneCarrier
     public sealed partial class Palisade
     {
         internal const float Radius=9800;
+        internal const float MinOrbit=7000, MaxOrbit=12500;
+        internal float OrbitRadius=Radius;
+        internal bool leftOrbit;
+        internal float OrbitSign=>leftOrbit?-1:1;
         internal GlobalPosition station;
         internal float targetAltitude,course,targetSpeed=145;
         internal bool guided,turning;
@@ -47,7 +51,7 @@ namespace AirborneCarrier
             get
             {
                 var a=bays[0];var b=bays[1];
-                if(!Receiving(a))return Receiving(b)?PickupSpeed(b):supply?.Speed(targetSpeed)??targetSpeed;
+                if(!Receiving(a))return Receiving(b)?PickupSpeed(b):supply?.Speed(CruiseDemand)??CruiseDemand;
                 if(!Receiving(b))return PickupSpeed(a);
                 // Once locked to the returning lift a parked escort no longer
                 // needs flying speed. Give the other approach the whole window.
@@ -73,16 +77,22 @@ namespace AirborneCarrier
         }
         float trim,speedBias;
         static Vector3 Flat(Vector3 v){v.y=0;return v;}
-        internal float RadiusError=>Flat(station.ToLocalPosition()-transform.position).magnitude-Radius;
+        // Keep the commanded turn inside the usable bank envelope. Returning
+        // traffic temporarily takes precedence over the stored cruise speed.
+        internal float CruiseDemand=>OnLiftSpeed?90:guided&&turning?
+            Min(targetSpeed,Sqrt(OrbitRadius*9.81f*Tan(18.5f*Deg2Rad))):targetSpeed;
+        internal float RadiusError=>Flat(station.ToLocalPosition()-transform.position).magnitude-OrbitRadius;
         internal bool Active=>bound&&plane&&plane.networked&&!plane.disabled&&plane.NetworkHQ;
         internal bool LiveCrew=>plane.pilots!=null&&plane.pilots.Length>0&&plane.pilots[0]&&!plane.pilots[0].dead&&!plane.pilots[0].ejected;
         internal void Guide(bool circle)
         {
-            turning=circle;guided=true;
-            var right=Flat(transform.right).normalized;
-            station=(transform.position+Radius*right).ToGlobalPosition();
-            targetAltitude=Max(Altitude,Altitude-plane.radarAlt+650);
-            course=Heading;
+            if(!plane.Player){leftOrbit=false;OrbitRadius=Radius;}
+            if(!guided||!plane.Player)targetAltitude=Max(Altitude,Altitude-plane.radarAlt+650);
+            turning=circle;guided=true;directTo=liftHold=speedBrake=wheelHold=false;
+            var along=plane.rb?Flat(plane.rb.linearVelocity):Vector3.zero;
+            if(along.sqrMagnitude<100)along=Flat(transform.forward);
+            course=Repeat(Azimuth(along),360);
+            CaptureOrbit(along);
             speedBias=Clamp(.47f*Pow(plane.speed/145f,2),.23f,.74f);trim=0;
         }
         void Watch()
@@ -96,7 +106,9 @@ namespace AirborneCarrier
         {
             if(!Plugin.IsOurs(__instance)||!__instance.Player||!__instance.LocalSim)return;
             var p=__instance.GetComponent<Palisade>();
-            if(p&&p.guided)p.Fly();
+            if(!p)return;
+            if(p.guided)p.Fly();
+            p.ApplyFlightControls();
         }
         internal void Fly()
         {
@@ -108,7 +120,8 @@ namespace AirborneCarrier
             var rates=transform.InverseTransformDirection(rb.angularVelocity)*Rad2Deg;
             float dt=Time.fixedDeltaTime,v=air.magnitude;
             float climb=velocity.y;
-            float over=Altitude-targetAltitude;
+            if(plane.Player&&directTo)TrackWaypoint(velocity);
+            float over=Altitude-(directTo?Max(targetAltitude,routeFloor):targetAltitude);
             float aim=Clamp(-.082f*over,-15,14);
             if(plane.radarAlt<540)aim=Max(aim,Clamp((540-plane.radarAlt)*.09f,0,17));
             if(v<100)aim=Min(aim,Max(-4,(v-81)*.54f));
@@ -121,9 +134,9 @@ namespace AirborneCarrier
             float err=DeltaAngle(track,course),bank=0;
             if(turning)
             {
-                float tangent=Atan2(toward.x,toward.z)*Rad2Deg-90;
-                err=DeltaAngle(track,tangent+Atan2(toward.magnitude-Radius,2100)*Rad2Deg);
-                bank=-Atan(speed*speed/(9.81f*Radius))*Rad2Deg;
+                float tangent=Atan2(toward.x,toward.z)*Rad2Deg-90*OrbitSign;
+                err=DeltaAngle(track,tangent+OrbitSign*Atan2(toward.magnitude-OrbitRadius,2100)*Rad2Deg);
+                bank=-OrbitSign*Atan(speed*speed/(9.81f*OrbitRadius))*Rad2Deg;
             }
             // The deck limits releases to 22 degrees. Reserve margin for
             // roll transients on AI turns without constraining a human pilot.

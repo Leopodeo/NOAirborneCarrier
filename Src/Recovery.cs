@@ -76,7 +76,7 @@ namespace AirborneCarrier
                 if(bay.ship.turning&&bay.ship.guided)
                 {
                     Vector3 center=bay.ship.station.ToLocalPosition();
-                    float deg=lead*tangent.magnitude/Palisade.Radius*Rad2Deg;
+                    float deg=bay.ship.OrbitSign*lead*tangent.magnitude/bay.ship.OrbitRadius*Rad2Deg;
                     ahead=Quaternion.Euler(0,deg,0)*(point-center)+center-point;
                 }
                 var waypoint=point+ahead-direction*(line?110:415)-Vector3.up*Clamp(range*.069f+24,48,350);

@@ -170,6 +170,14 @@ namespace AirborneCarrier
                 ship.ownerPower=(m.flag&128)==0;ship.SetGenerators((m.flag>>3)&15);
                 ship.guided=(m.flag&1)!=0;ship.turning=(m.flag&2)!=0;
                 ship.station=m.station;
+                // Preserve both approach directions without a second station
+                // in the frame. The orbit centre is on the inside of the turn.
+                if(ship.guided&&ship.turning)
+                {
+                    var radial=Vector3.ProjectOnPlane(ship.station.ToLocalPosition()-ship.transform.position,Vector3.up);
+                    ship.leftOrbit=Vector3.Dot(radial,ship.transform.right)<0;
+                    ship.OrbitRadius=Clamp(radial.magnitude,Palisade.MinOrbit,Palisade.MaxOrbit);
+                }
                 ship.course=m.course;ship.targetSpeed=m.speed;ship.targetAltitude=m.alt;
             }
             ship.bays[0].Mirror(m.left,portChanged,portFlight);

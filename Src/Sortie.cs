@@ -1,4 +1,6 @@
 using System;
+using System.Runtime.CompilerServices;
+using NuclearOption;
 using UnityEngine;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
@@ -42,8 +44,20 @@ namespace AirborneCarrier
             fuel=spec.fuel/100f;
             dispatchFuel=fuel*Presets.Capacity(d);
         }
+        // Guest sorties draw an existing aircraft from the hangar. Keep purchases
+        // for the AC-91 air start only. WeaponManager bills the fitted stores.
         internal float Quote(Player pilot)
-            =>cost+(pilot&&pilot.OwnsAirframe(type,true)?0:type.value);
+            =>cost+(type!=Plugin.Type||pilot&&pilot.OwnsAirframe(type,true)?0:type.value);
+        static readonly ConditionalWeakTable<Aircraft,object> issued=new ConditionalWeakTable<Aircraft,object>();
+        internal static bool ReturnLoan(Player __instance,AircraftDefinition __0)
+        {
+            var a=__instance.Aircraft;
+            // ReturnToInventory also runs for pilots leaving the carrier via the
+            // hangar. That vehicle has already been returned to its physical bay.
+            if(!a||a.definition!=__0||!Bay.Stored.TryGetValue(a,out _)||!issued.TryGetValue(a,out _))return true;
+            __instance.NetworkAirframeInUse=null;
+            return false;
+        }
         internal string Denied(Player pilot,FactionHQ team)
         {
             if(error!=null)return error;
@@ -56,14 +70,14 @@ namespace AirborneCarrier
             if(pilot.Allocation+.0001f<Quote(pilot))return "Insufficient allocation";
             return null;
         }
-        internal Aircraft Launch(Player pilot,FactionHQ team,Vector3 position,Quaternion pose,Vector3 velocity)
+        internal Aircraft Launch(Player pilot,FactionHQ team,Vector3 position,Quaternion pose,Vector3 velocity,bool fromDeck=false)
         {
             if(error!=null||!Wing.Permitted(type,team)||!Spawner.i||!Spawner.i.IsServer)return null;
             if(!pilot&&Presets.Vet(type,team,loadout)!=null)return null;
             if(pilot)
             {
                 if(Denied(pilot,team)!=null)return null;
-                if(!pilot.OwnsAirframe(type,true))
+                if(type==Plugin.Type&&!pilot.OwnsAirframe(type,true))
                 {
                     if(!pilot.IsServer||pilot.Allocation<type.value)return null;
                     // Identical purchase at the host for both local and remote crew.
@@ -76,12 +90,21 @@ namespace AirborneCarrier
                 var spawned=Spawner.i.SpawnAircraft(pilot,type.unitPrefab,loadout.Clone(),fuel,new LiveryKey(0),
                     position.ToGlobalPosition(),pose,velocity,null,team,null,1,.67f);
                 if(spawned)Wing.GuestAudio(spawned);
-                if(spawned&&pilot)pilot.FlyOwnedAirframe(type);
+                if(spawned&&pilot)
+                {
+                    if(type==Plugin.Type)pilot.FlyOwnedAirframe(type);
+                    else
+                    {
+                        // Never take a separately owned aircraft out of inventory.
+                        // A return at a ground base can only grant a reserved airframe.
+                        pilot.NetworkAirframeInUse=new OwnedAirframe(type,true);
+                        if(fromDeck)issued.GetOrCreateValue(spawned);
+                    }
+                }
                 return spawned;
             }
             finally
             {
-                // On rejection an acquired airframe remains reusable in inventory.
                 if(pilot)pilot.SetSpawnPending(false);
             }
         }

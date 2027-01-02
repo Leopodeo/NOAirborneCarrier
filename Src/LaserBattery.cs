@@ -34,6 +34,9 @@ namespace AirborneCarrier
         internal int Bursts{get;private set;}
         internal float Seconds{get;private set;}
         internal Missile Engaging=>state==State.Firing||state==State.Locked?track:null;
+        internal float Temperature=>Clamp01(heat/1.28f);
+        internal float Cooldown=>cooling?Max(0,(heat-.52f)/.55f):0;
+        internal bool LowerSelected=>lower;
 
         internal static void Prepare(GameObject obj,Encyclopedia catalogue)
         {
@@ -162,9 +165,9 @@ namespace AirborneCarrier
                 if(m==track)score*=.74f;
                 if(score>=bestTime)continue;
                 bool under=Vector3.Dot(transform.up,delta)<0;
-                if(!Clear(under?ventral:dorsal,m))
+                if(!carrier.OpticReady(under)||!Clear(under?ventral:dorsal,m))
                 {
-                    if(!Clear(under?dorsal:ventral,m)){masked=true;continue;}
+                    if(!carrier.OpticReady(!under)||!Clear(under?dorsal:ventral,m)){masked=true;continue;}
                     under=!under;
                 }
                 best=m;bestTime=score;underside=under;
@@ -210,12 +213,16 @@ namespace AirborneCarrier
                 cooling=heat>=(cooling?.52f:1.28f);
                 charging=power.GetChargeKJ()<(charging?620:Reserve+70);
                 bool safe=plane.gearDeployed||plane.radarAlt<60;
-                if(safe||charging||cooling||!carrier.Powered)
+                if(!carrier.LaserEnabled||(!carrier.OpticReady(false)&&!carrier.OpticReady(true)))
+                {
+                    state=State.Off;track=null;scan=0;
+                }
+                else if(safe||charging||cooling||!carrier.Powered)
                 {
                     state=safe?State.Safe:charging||!carrier.Powered?State.Charging:State.Cooling;
                     track=null;
                 }
-                else if(Time.time>=scan||track&&!Incoming(track))
+                else if(Time.time>=scan||track&&(!Incoming(track)||!carrier.OpticReady(lower)))
                 {
                     Acquire();scan=Time.time+.065f;
                 }

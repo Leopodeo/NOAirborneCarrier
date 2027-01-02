@@ -1,6 +1,6 @@
 # AC-91 Palisade
 
-**[Download the 1.5.1 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.5.1/NOAirborneCarrier-1.5.1.zip)** · [Changelog](CHANGELOG.md) · [Pilot guide](#first-flight) · [More carriers to come](#more-carriers-to-come) · [Build from source](#build-from-source) · [Report a bug](https://github.com/Leopodeo/NOAirborneCarrier/issues/new)
+**[Download the 1.6.0 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.6.0/NOAirborneCarrier-1.6.0.zip)** · [Changelog](CHANGELOG.md) · [Pilot guide](#first-flight) · [More carriers to come](#more-carriers-to-come) · [Build from source](#build-from-source) · [Report a bug](https://github.com/Leopodeo/NOAirborneCarrier/issues/new)
 
 ![AC-91 Palisade on patrol above the clouds](Gallery/patrol.png)
 
@@ -8,11 +8,17 @@ The **AC-91 Palisade** is the first aircraft in the Flying Carrier Mod for Nucle
 
 ## Quick install
 
-Use Nuclear Option 0.35.4 on Windows with BepInEx 5.4.23.4. Close the game, extract **NOAirborneCarrier-1.5.1.zip** and merge its BepInEx folder into the game directory. Choose the named mod ZIP under [Releases](https://github.com/Leopodeo/NOAirborneCarrier/releases). GitHub’s automatic source archives lack the flight assets.
+Use Nuclear Option 0.35.4 on Windows with BepInEx 5.4.23.4. Close the game, extract **NOAirborneCarrier-1.6.0.zip** and merge its BepInEx folder into the game directory. Choose the named mod ZIP under [Releases](https://github.com/Leopodeo/NOAirborneCarrier/releases). GitHub’s automatic source archives lack the flight assets.
 
-**New in 1.5.1** · The Palisade carries up to 88 missiles. Watch the five-round VLS drums cycle, send aircraft out faster from both hangars, and bring fuel or ammunition aboard through a new top lift. Save a whole air wing and fly with compatible modded aircraft.
+**New in 1.6.0** · Hold **Alt** and click the captain’s console to launch aircraft, assign strikes, edit loadouts and inspect damage. Pilots can requisition an aircraft from the carrier on the map. Tarantulas and Ibises can land on the upper lift to deliver supplies.
 
-[Changes since 1.4.1](CHANGELOG.md) · [Watch the launcher cycle](https://github.com/Leopodeo/NOAirborneCarrier/blob/v1.5.1/Gallery/revolver-vls.mp4) · [Airborne resupply](#deliver-supplies-in-flight) · [Departure fields](#starting-from-an-airfield)
+[Changes since 1.5.1](CHANGELOG.md) · [Cockpit controls](#command-terminal) · [Flight director](Docs/FlightDirector.md) · [Carrier requisitions](Docs/CarrierPicker.md) · [Damage model](Docs/ComponentDamage.md) · [Airborne resupply](#deliver-supplies-in-flight)
+
+| Select an aircraft and launch | Inspect an engine or airframe section |
+| --- | --- |
+| ![Seven-page command console showing the port hangar](Gallery/command-deck.png) | ![Engineering details beside the interactive damage diagram](Gallery/command-damage.png) |
+
+[Watch the launcher cycle](Gallery/revolver-vls.mp4)
 
 | Vertical launch | Defensive laser | 30 mm C-RAM |
 | --- | --- | --- |
@@ -42,7 +48,9 @@ Approach from behind and below with gear up. Fly the HUD cues or use approach as
 
 A Tarantula or Ibis can deliver supplies while the lower hangars remain available for launch and recovery. [Follow the approach guide](#deliver-supplies-in-flight) to make the transfer.
 
-![Cargo platform receiving a delivery above the wing](Gallery/cargo-transfer.png)
+| VL-49 Tarantula | UH-90 Ibis |
+| --- | --- |
+| ![Tarantula at the lowered cargo platform](Gallery/tarantula-lift.png) | ![Ibis unloading a container down the rollers](Gallery/ibis-lift.png) |
 
 ## More carriers to come
 
@@ -59,7 +67,7 @@ Palisade is the only playable carrier in this release. Three more are planned. T
 
 The C# plugin source is in [Src](Src). Build with PowerShell 7.6 and a local Windows installation of Nuclear Option 0.35.4 with BepInEx 5.4.23.4. The build references the game and loader assemblies in that installation.
 
-1. Clone this repo and download the matching 1.5.1 playtest ZIP. Extract it to a separate directory.
+1. Clone this repo and download the matching 1.6.0 playtest ZIP. Extract it to a separate directory.
 2. Copy the six files named Palisade.* from the extracted BepInEx/plugins/NOAirborneCarrier directory into Art. Keep the existing files in Art. The large textures and flight geometry ship with the release.
 3. From the repository root, run the following commands. Adjust the Steam path to match your installation.
 
@@ -90,7 +98,7 @@ Choose **Free Flight** on **Heartland**, **Ignus Archipelago** or **Inverno High
 - **AIR START** puts you at 145 m/s (522 km/h) with gear up at least 2,600 m above the field. This covers short strips, uneven shoulders, fixed obstacles in the wing path and sites without a conventional runway. The game checks the initial flight path for obstacles before launch. AI patrols always start airborne.
 - Custom fields can provide a working hangar, a runway or a vertical landing pad. A field with all its hangars knocked out stays closed. Mission restrictions, ownership and allocation still apply. Ships and unclaimed fields are excluded.
 
-**Cockpit startup.** On a fresh runway spawn, the center screen waits for your first throttle input. Advance the throttle or use the engine control. A rotating Palisade appears behind the startup text. The flight displays come online as the sequence finishes. An airborne start goes straight to the instruments.
+**Cockpit startup.** A fresh runway start has a 30% battery reserve. The center screen waits for your first throttle input. Advance the throttle or use the engine control. A rotating Palisade appears behind the startup text. The flight displays come online as the sequence finishes. An airborne start goes straight to the instruments.
 
 The airframe costs $475m. Check the map quote for the cost of the selected radar, pylons and missile banks. The map shows the cost of a guest flight separately. Leave enough in your allocation for both when calling an AI patrol.
 
@@ -104,9 +112,11 @@ The airframe costs $475m. Check the map quote for the cost of the selected radar
 
 **Runway technique.** On Heartland, try **North Boscali** or **Agrapol** with 65% fuel. Use North Boscali for a full-fuel, 16-Vortex departure. Hold brakes for about six seconds at full throttle, release, and ease the nose up near 280 km/h. Aim for roughly six degrees of pitch. Retract the gear once climbing. Clear the runway before commanding a turn. Maris and Vigil Cay have shorter qualifying runways. Traffic, blocked approaches and damaged facilities can prevent a start.
 
+**Requisition from the carrier.** On the spawn map, click the friendly Palisade and choose **Select Aircraft**, or press **AC-91 SELECT AIRCRAFT** on its moving marker. The standard selector shows aircraft that can reach a lift. Its arrows step through available berths. Set fuel and stations, then press **Requisition**. The Palisade supplies the airframe. Only fitted stores count toward your allocation. A mission without a friendly preview stand uses the per-bay editor instead. The quick FLY rows remain available.
+
 ## Damage and survivability
 
-The armored keel and command section can absorb repeated hits. Loss of either one is fatal. The two hangars and inner spars have their own protection. Damage to a door can shut down a single bay. Losing an engine, a control surface or an outer panel still affects flight. Watch the engine indicators and bay status after an attack. Hard landings and collisions retain their full impact damage.
+The 52 airframe sections now have 10 additional damageable equipment modules. Each engine has a separate path through the intakes and casing. Losing one C-RAM mount, laser head or VLS bank takes that unit offline at 25% health or below. The keel and command section can absorb light hits. Direct missile hits on an intake can shut that engine down. Tracked, low overflights can draw main battery fire from Argus and Dynamo. Loss of either one is fatal. The two hangars and inner spars have their own protection. Damage to a door can shut down a single bay. Losing an engine, a control surface or an outer panel still affects flight. Watch the engine indicators and bay status after an attack. Hard landings and collisions retain their full impact damage.
 
 ## Return to the hangar
 
@@ -120,17 +130,26 @@ The two lifts can work simultaneously. The carrier needs a stable attitude, work
 
 ## Deliver supplies in flight
 
-Load a **VL-49 Tarantula** or **UH-90 Ibis** with munitions or fuel using Custom Cargo. Put supplies nearest the ramp so they can be unloaded first. A compatible slung container can also be delivered. A connected sling takes priority over internal cargo.
+Load a **VL-49 Tarantula** or **UH-90 Ibis** with ammunition or fuel in Custom Cargo. Put the supplies nearest the rear ramp. The AC-91 needs room for the incoming supplies, working deck power, a healthy keel, its own gear up and more than 260 m of ground clearance. Both lower hangars remain available throughout delivery.
 
-1. Approach a friendly AC-91 from behind and **above**. Keep the same heading and match the bank. The top lift has its own guidance display. The two lower bays remain available.
-2. Follow the diamond. For internal cargo, fly with the centre of your aircraft about **13 m above the platform**. For a sling, hold the container itself **4.5 m above the platform**. The carrier needs deck power, an intact keel, gear up, and at least 260 m of ground clearance.
-3. Match speed and hold steady for **1.5 seconds**. The transfer is automatic. Climb clear once the display confirms delivery. Moving away before the hold completes cancels the handoff.
+### Landing a transport in singleplayer
 
-Fuel goes to healthy tanks. Munitions fill up to 24 tonnes of service stores first, then eligible missile rails within the pilot's allocation. A partially used package is consumed whole. Unopened packages stay aboard. The lift takes cargo only. The transport remains airborne.
+1. The captain can use **FLT → LIFT** to hold a straight track at 324 km/h. Approach the friendly carrier from behind and **above**. Match its heading, speed and bank. Lower the **transport's gear** and follow the diamond to the top lift. Aim to bring closure below 3.5 m/s and descend slower than 2.5 m/s.
+2. Settle the wheels onto the platform. The lift secures the transport and lowers it 90 cm. The rotors stay above the carrier. Keep the engines running.
+3. At **Open cargo ramp**, press **Insert** (the Couple binding) to unload. The ramp opens and each eligible container slides down the aft conveyor. Leave the normal cargo drop control alone. After unloading, the carrier services the transport using its available fuel and conventional stores.
+4. At **Ready to raise**, press **Insert** again. The lift brings you back to deck level and releases the clamps. Climb clear when prompted. Retracting the transport's gear while secured triggers an emergency return and stops any unfinished transfers.
+
+The carrier pilot can use **UNLOAD** and **RAISE** on the cockpit logistics page. Each step runs automatically after six seconds if no one presses the button. A package counts only when it reaches the storage end of the ramp.
+
+### Hover deliveries
+
+A connected **sling** takes priority over internal cargo. Hold the suspended container itself **4.5 m** above the platform. Experimental private multiplayer retains the hover handoff for internal cargo, with the aircraft centre **13 m** above the platform. Follow the diamond, hold steady for **1.5 seconds**, then climb clear when the transfer is confirmed.
+
+Fuel goes to healthy tanks. Munitions fill up to 24 tonnes of service stores first, then eligible missile rails within the pilot's allocation. A partially used package is consumed whole. Unopened packages stay aboard.
 
 ## Launch one escort or the whole bay
 
-Press **End** and choose **Deploy All** beside the single launch control for **Port** or **Starboard**. The lifts work independently, so you can run both queues at once. Each lift takes the next accessible aircraft with its own saved loadout and fuel. The shutters stay open between launches and close after the last aircraft. A one-off loadout edit applies only to a single launch.
+On **DECK**, select the bay, then **DEPLOY ALL** and **CONFIRM ALL** within four seconds. The physical **ALL** key uses the same confirmation. You can also press **End** and choose **Deploy All** beside the single launch control. The lifts work independently, so you can run both queues at once. Each lift takes the next accessible aircraft with its own saved loadout and fuel. The shutters stay open between launches and close after the last aircraft. A one-off loadout edit applies only to a single launch.
 
 **Cancel Deploy All** stops just that bay. In the cockpit, select the side and use its lower **BAY** switch to cancel. Aircraft already released keep flying. The usual clearance, fuel, power and damage limits still apply.
 
@@ -140,6 +159,24 @@ After a single launch the doors stay open while the lift returns. Once the carri
 
 Look at the part of the panel you want to use, then **hold either Alt key**. The pointer appears where you are already looking. Hover to identify a control and left-click to use it. You can scroll over a lift selector without changing your zoom. Release Alt to return the mouse to flight controls. With virtual joystick enabled, use the usual Free Look or Center control to change the view afterward. The old instrument key is no longer needed.
 
+### Command terminal
+
+Look down and left of the radar. The seven keys below the glass match the touch tabs. **MIRROR** puts the same controls on the main screen. **RADAR** restores the scope. You can also tap the original deck, weapons, flight or engine display to open the corresponding controls on the main screen. These work without opening Operations.
+
+| Page | What to do |
+| --- | --- |
+| DECK | Select PORT or STBD. Tap a reachable berth or use the arrows. Choose **ARM ONE** then **RELEASE**. **STOP** cancels a queue or waves off an inbound aircraft before capture. The selected lift has its own video button. |
+| WING | Select known enemy tracks with the normal controls or tap the contacts on the radar. Tap **TGT** on the radar to open WING. **STRIKE SEL** sends those targets to the deployed aircraft and subsequent launches. Select new contacts and press it again to retask. Return to cover or faction orders to end the strike. **AUTO ON** delegates launch and recovery to the crew. Recall individual flights or confirm **RECALL ALL** to stop automatic launches and bring them home. |
+| FIT | Pick the aircraft, change stations, toggle linked pairs, adjust fuel or load a saved kit. Edits immediately affect the next single dispatch. **ASSIGN** writes the change to one berth or matching aircraft in the idle hangars for batch launches. **RESET** restores the assigned kit. Save and delete named presets under **SAVED**. |
+| WPN | Select a station, pin a VLS feed, check the 16 rotating magazines and monitor gun ammunition and laser temperature. The guarded ARM switch safes offensive stores. Defensive systems have their own switches. Rounds already committed to launch will clear the aircraft. |
+| ENG | Use the engine, electrical, fuel, damage, logistics and caution pages. Select a fault to inspect it. Press **CAUT** to acknowledge. Shutdown takes two presses. **PWR** reconnects available generators and engine feeds and can restart ignition. The physical overhead engine switches control individual fuel valves. **LOG** also lets the captain operate the cargo ramp and lift. |
+| FLT | Hold track, orbit left or right, change radius, select a destination on the map or the nearest friendly base, and fly **DIRECT**. The director holds track within 1 km. Approach and landing are manual. Use **MAN** to disengage. The page also controls gear, flaps, parking brake, split speed brake and transport speed hold. |
+| CAM | Route either lift, either pickup hook, the top platform, landing view, rear view or VLS view to the main display. Tap **TGT** here to view an available target camera. Selecting a radar track keeps the radar visible. Only the selected external view runs. |
+
+Scroll over the four knobs on the center pedestal to change track or radius, altitude, speed and radar range. Click a knob, type a value on the keypad and press **ENT** for direct entry. Enter altitude in metres and speed in km/h. Use the knob for orbit radius. **FIT** redirects the keypad to loadout entry, including fuel percentage. Releasing Alt cancels unconfirmed launch arming.
+
+### Original panel controls
+
 | Control | Function |
 | --- | --- |
 | PORT or STBD | Select a lift. Press the selected knob again for its camera. Scroll over a knob to change the escort loadout and reset ARM. |
@@ -147,7 +184,7 @@ Look at the part of the panel you want to use, then **hold either Alt key**. The
 | BAY softkey below the display | Show the selected lift on the display. Press again to return to radar. |
 | BAY switch on the lower panel | Recall an AI escort, cancel an outgoing AI launch or wave off an approaching escort before capture. The label follows the current action. |
 | NAV, RNG, SEN and ID | Switch between radar and flight director, adjust range, toggle the radar and show identification. |
-| SYS | See the condition of the 52 structural sections. |
+| SYS | Check the 52 structural sections. Tap an engine or the airframe outline to inspect it on the command display. Select **ENG → DMG** for a list including all ten weapon modules. |
 | HDG or ORB | Hold a course or enter an orbit above 60 m. Repeat the active mode or press **Insert** to resume manual flight. |
 | FLT display | Select NAV to bring up the director. Use the minus and plus keys below the green targets to adjust track, altitude and speed. The carrier manages approach speed during recovery. |
 | WPN, CM and flare switch | Select weapons and countermeasures or release flares. |
@@ -197,7 +234,7 @@ Use **Kit presets** on a selected aircraft, **AC-91 presets** for the carrier, o
 
 The first launch writes `BepInEx/config/no.airbornecarrier.palisade.cfg`. Close the game before editing it. Set `Port` and `Starboard` independently. Both default to 0. A default AI patrol called from the map leaves a starboard berth open for arrivals. The custom hangar plan overrides that reservation. Set `PatrolServiceCradle = false` for a completely full patrol.
 
-On a machine with limited graphics memory, set `MaximumTextureSize = 2048` or `1024` before starting the game. The default 4096 preserves all panel and normal detail. The 2048 setting saves 224 MiB of texture data.
+On a machine with limited graphics memory, set `MaximumTextureSize = 2048` or `1024` before starting the game. The optimized build keeps the cockpit legends and main fuselage at 4096. Its 46 active maps use about 238 MiB at the default setting. Selecting 2048 saves a further 80 MiB.
 
 | Setting | Guest aircraft | Arrangement per bay | Both bays full |
 | ---: | --- | --- | ---: |
@@ -233,4 +270,4 @@ The target is **Nuclear Option 0.35.4** with **BepInEx 5.4.23.4** installed. Clo
 
 Keep the plugin DLL and the six Palisade assets together in `BepInEx/plugins/NOAirborneCarrier`. The plugin loads its original artwork and uses equipment and controllers from the installed game. The installer verifies the payload and backs up files it replaces. To remove the mod, close the game and move its plugin folder outside BepInEx. Keep a separate copy of missions that contain this aircraft.
 
-**Singleplayer is the main target.** Private multiplayer is experimental and disabled by default. Version 1.5.1 uses private deck protocol 8. Both sides need matching guest aircraft and station catalogues. Update the host and all clients together. The new weapon, escort and patrol systems still need multiplayer testing. On earlier builds, two instances on one PC verified a visiting pilot and a carrier captain on different clients, plus stowage, emergency lowering and a return with 85 ms of simulated latency and 0.5% packet loss. Separate PCs, live internet play and reconnecting mid-sortie remain unverified. Only enable `PrivateDeckLink` in a private game where the host and every participant use the same build and compatible mod lists. Keep the mod out of public and unmodded sessions.
+**Singleplayer is the main target.** Private multiplayer is experimental and disabled by default. Version 1.6.0 uses private deck protocol 9. The transport landing and individual VLS routing are singleplayer features. New strike and automatic wing commands require a local host pilot. Defensive switching and persistent berth edits require host authority. Individual engine valve positions are local to the pilot. Both sides need matching guest aircraft and station catalogues. Update the host and all clients together. The new weapon, escort and patrol systems still need multiplayer testing. On earlier builds, two instances on one PC verified a visiting pilot and a carrier captain on different clients, plus stowage, emergency lowering and a return with 85 ms of simulated latency and 0.5% packet loss. Separate PCs, live internet play and reconnecting mid-sortie remain unverified. Only enable `PrivateDeckLink` in a private game where the host and every participant use the same build and compatible mod lists. Keep the mod out of public and unmodded sessions.

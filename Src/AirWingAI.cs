@@ -5,14 +5,14 @@ using static UnityEngine.Mathf;
 
 namespace AirborneCarrier
 {
-    // One air boss per AI aircraft, on the host. An order reserves a single
+    // One air boss per AI or delegated carrier, on the host. An order reserves a single
     // real berth. Never own a batch, invent an aircraft, or grab a player.
     public sealed partial class Palisade
     {
         float nextWingCheck,firstWingCheck=-1,alertUntil,nextLaunch;
         int scramble,previousSide=1;
         internal readonly List<TrackingInfo> wingTracks=new List<TrackingInfo>();
-        internal bool WingAuthority=>Active&&plane.IsServer&&plane.LocalSim&&!plane.Player&&LiveCrew&&guided&&
+        internal bool WingAuthority=>Active&&plane.IsServer&&plane.LocalSim&&LiveCrew&&(plane.Player?AutoWing:guided)&&
             plane.rb&&DeckLink.Allowed&&GameManager.gameResolution==GameResolution.Ongoing&&!demonstrating;
         internal int WingGoal {get;private set;}
 
@@ -33,9 +33,15 @@ namespace AirborneCarrier
         void ManageWing(float now)
         {
             bool alert=ScanWingTracks(now,out bool strike);
+            if(Striking)
+            {
+                alert=true;
+                strike=false;
+                foreach(var unit in strikeList)if(!(unit is Aircraft)){strike=true;break;}
+            }
             // Maintain a pair on station in quiet air. Scale to the detected
             // raid instead of spending both magazines on the first contact.
-            WingGoal=alert?scramble:2;
+            WingGoal=alert?Max(scramble,Striking?Clamp(strikeList.Count,2,8):2):2;
             int up=0,aboard=0;
             foreach(var b in bays)
             {
@@ -43,7 +49,7 @@ namespace AirborneCarrier
                 up+=b.FlightsOut();
                 if(!b.Damaged)aboard+=b.stock;
             }
-            if(!Powered||plane.radarAlt<260||gear>.01f||plane.gearDeployed)return;
+            if(!Powered||plane.radarAlt<260||gear>.01f||plane.gearDeployed||recallQueue.Count!=0)return;
             // Keep a human pilot's approach corridor open before the normal
             // hand-flying cue appears. Physical clearance still belongs to Bay.
             foreach(var a in plane.NetworkHQ.GetActiveAircraft(false))
@@ -199,7 +205,7 @@ namespace AirborneCarrier
             foreach(var a in wing)
             {
                 var e=Escort.Flight(this,a);
-                if(!e||!e.autonomous)continue;
+                if(!e||!e.autonomous&&!ship.AutoWing)continue;
                 float score=e.ReturnNeed(now,surplus);
                 if(score<=urgency||CanReceive(a)!=null)continue;
                 urgency=score;candidate=e;

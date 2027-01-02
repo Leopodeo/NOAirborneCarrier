@@ -59,7 +59,7 @@ namespace AirborneCarrier
                 if(!p.renderer)continue;
                 int group=p.screen==scope||p.screen==systems?0:p.screen==propulsion||p.screen==energy?2:1;
                 if(console)
-                    Project(p.renderer,p.index,p.screen==scope?console:Texture2D.blackTexture,1.35f);
+                    Project(p.renderer,p.index,p.screen==scope?console:p.screen==command?.d&&Powered?command.d.texture:Texture2D.blackTexture,1.35f);
                 else
                     Project(p.renderer,p.index,p.screen.texture,1.5f*groups[group].alpha);
             }
@@ -84,6 +84,7 @@ namespace AirborneCarrier
         Turntable film;
         int created;
         bool started,finished;
+        internal bool Complete=>finished;
         float firstFrame=-1,pulseStart=-1;
 
         internal Startup(Palisade owner){ship=owner;}

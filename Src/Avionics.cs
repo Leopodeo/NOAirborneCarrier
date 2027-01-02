@@ -45,7 +45,7 @@ namespace AirborneCarrier
             }
             LinkMotion();
             plane.onRadarWarning+=Illumination;
-            LinkKeys();
+            LinkKeys();LinkHardware();
         }
         void Illumination(Aircraft.OnRadarWarning report)
         {
@@ -102,7 +102,7 @@ namespace AirborneCarrier
                     case "missile":lit=missile&&Time.time%1<.62f;color=Color.red;break;
                     case "terrain":lit=terrain;color=Color.red;break;
                     case "scan":lit=Max(radarCaution,lockCaution)>Time.time;color=lockCaution>Time.time?Color.red:Color.yellow;break;
-                    case "fault":lit=fault;color=new Color(1,.48f,.03f);break;
+                    case "fault":lit=EngineeringLamp(fault);color=new Color(1,.48f,.03f);break;
                     case "PORT":case "STBD":
                         int side=p.tag=="PORT"?0:1;
                         bool busy=bays[side]?.Busy==true;
@@ -165,6 +165,7 @@ namespace AirborneCarrier
         void Situational()
         {
             var d=scope;
+            radarPicks.Clear();
             if(page==1){RoutePage(d);return;}
             if(page==2){AirframePage(d);return;}
             if(page==3){LiftOffline(d);return;}
@@ -240,7 +241,30 @@ namespace AirborneCarrier
             // scans retain their last contacts in the game and must be gated.
             var rotation=Quaternion.Euler(0,-up,0);
             var origin=transform.position;
-            void Blip(Vector3 point,Color32 color,bool priority=false,bool friendly=false,bool missile=false)
+            // A fix belongs to navigation. Draw it beneath radar contacts,
+            // leave the central ownship symbol and threat indications clear.
+            if(hasFix)
+            {
+                var mark=Leg;
+                float bearing=Azimuth(mark)-up;
+                float range=mark.magnitude/radius;
+                float span=Min(1,range);
+                if(OnLeg)
+                    for(float k=.09f;k<span-.04f;k+=.074f)
+                        d.Stroke(X(bearing,k),Y(bearing,k),X(bearing,k+.038f),Y(bearing,k+.038f),cyan,2);
+                if(range>1)
+                {
+                    d.Stroke(X(bearing-2,.94f),Y(bearing-2,.94f),X(bearing),Y(bearing),paper,2);
+                    d.Stroke(X(bearing+2,.94f),Y(bearing+2,.94f),X(bearing),Y(bearing),paper,2);
+                }
+                else if(range>.092f)
+                {
+                    int x=X(bearing,range),y=Y(bearing,range);
+                    d.Stroke(x-7,y,x,y-7,paper);d.Stroke(x,y-7,x+7,y,paper);
+                    d.Stroke(x+7,y,x,y+7,paper);d.Stroke(x,y+7,x-7,y,paper);
+                }
+            }
+            void Blip(Vector3 point,Color32 color,bool priority=false,bool friendly=false,bool missile=false,Unit contact=null)
             {
                 Vector3 v=rotation*(point-origin);
                 if(v.x*v.x+v.z*v.z>radius*radius)
@@ -254,6 +278,8 @@ namespace AirborneCarrier
                     return;
                 }
                 int x=x0+RoundToInt(v.x*rx/radius),y=y0-RoundToInt(v.z*ry/radius);
+                if(contact&&!(contact is Missile)&&contact.NetworkHQ&&contact.NetworkHQ!=plane.NetworkHQ)
+                    radarPicks.Add((contact,x,y));
                 if(friendly)d.Circle(x,y,5,5,color,2);
                 else d.Frame(x-4,y-4,9,9,color);
                 if(priority)d.Circle(x,y,10,10,color,2);
@@ -262,7 +288,7 @@ namespace AirborneCarrier
             {
                 if(!sensor||!sensor.IsOperational()||!sensor.activated)return;
                 foreach(var u in sensor.detectedTargets)
-                    if(u&&u!=plane&&!u.disabled)Blip(u.transform.position,paper);
+                    if(u&&u!=plane&&!u.disabled)Blip(u.transform.position,paper,contact:u);
             }
             if(sensorOn)Contacts(radarSource);
             if(OpticalActive)Contacts(optical);
@@ -289,7 +315,7 @@ namespace AirborneCarrier
             {
                 if(!u||u.disabled)continue;
                 var known=team.GetKnownPosition(u);
-                if(known.HasValue)Blip(known.Value.ToLocalPosition(),amber,true);
+                if(known.HasValue)Blip(known.Value.ToLocalPosition(),amber,true,contact:u);
             }
             var maws=plane.GetMissileWarningSystem();
             if(maws!=null)foreach(var m in maws.knownMissiles)if(m)Blip(m.transform.position,red,true,missile:true);
@@ -311,7 +337,7 @@ namespace AirborneCarrier
             {
                 d.Text(89,159,turning?"RADIUS km":"SET TRK",cyan);
                 d.Text(256,159,Metric?"SET m":"SET ft",cyan);d.Text(415,159,Metric?"SET km/h":"SET kt",cyan);
-                if(turning)d.Number(89,191,Radius*.001f,green,4,decimals:1);
+                if(turning)d.Number(89,191,OrbitRadius*.001f,green,4,decimals:1);
                 else d.Number(89,191,Compass(course),green,4,digits:3);
                 d.Number(256,191,Height(targetAltitude),green,4);
                 d.Number(415,191,SpeedUnits(ManagedSpeed),green,4);
@@ -333,7 +359,7 @@ namespace AirborneCarrier
         void AirframePage(Display d)
         {
             d.Banner("SYS  /  STRUCTURE");
-            d.Number(442,12,parts.Count,cyan,suffix:" ZONES");
+            d.Number(442,12,Assets.Sections.Count,cyan,suffix:" ZONES");
             int j=0,worst=100;string fault=null;
             foreach(var section in Assets.Sections)
             {

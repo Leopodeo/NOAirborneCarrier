@@ -32,11 +32,11 @@ namespace AirborneCarrier
             if(!touch)touch=Mechanics.Source(plane,"Instrument switch",false);
             Fx cue=Fx.Switch;float pitch=1;
             if(id=="gear"){cue=Fx.Lever;pitch=.88f;}
-            else if(id=="arm"){cue=Fx.Guard;pitch=.76f;}
+            else if(id=="arm"||id.StartsWith("guard")){cue=Fx.Guard;pitch=.76f;}
             else if(id=="release"){cue=Fx.Push;pitch=.71f;}
-            else if(id=="port"||id=="starboard"||id=="brt"||id=="flood"||id=="ew")
+            else if(id.StartsWith("dial")||id=="port"||id=="starboard"||id=="brt"||id=="flood"||id=="ew")
             {cue=Fx.Detent;pitch=id=="port"?.87f:.96f;}
-            else if(id.StartsWith("key")||id.StartsWith("page")||id=="view")
+            else if(id.StartsWith("pad")||id.StartsWith("cmd")||id.StartsWith("key")||id.StartsWith("page")||id=="view")
             {cue=Fx.Push;pitch=1.015f+.021f*(id[id.Length-1]%5);}
             else if(id.StartsWith("gen")||id=="nav"||id=="radar"||id=="iff")
             {cue=Fx.Toggle;pitch=.84f+.03f*(id[id.Length-1]%4);}

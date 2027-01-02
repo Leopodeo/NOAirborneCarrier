@@ -10,7 +10,7 @@ namespace AirborneCarrier
         RenderTexture liftImage;
         Texture routedFeed;
         bool cameraUnavailable;
-        internal bool LiftVisible(int side)=>internalView&&page==3&&lane==side&&liftCamera&&liftCamera.enabled;
+        internal bool LiftVisible(int side)=>internalView&&page==3&&feedMode<=1&&lane==side&&liftCamera&&liftCamera.enabled;
 
         // The two bridge consoles share one monitor feed. Only render on an
         // instrument tick, after the lift crew have submitted this frame's meshes.
@@ -18,7 +18,7 @@ namespace AirborneCarrier
         Texture LiftFeed()
         {
             var bay=bays[lane];
-            if(bay==null||bay.Damaged||!Active||GameManager.IsHeadless||cameraUnavailable)return null;
+            if(bay==null||feedMode<=1&&bay.Damaged||!Active||GameManager.IsHeadless||cameraUnavailable)return null;
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null)return null;
             if(!liftCamera||!liftImage||!liftImage.IsCreated())
             {
@@ -56,6 +56,22 @@ namespace AirborneCarrier
             var aim=new Vector3(0,-.55f-Bay.Length*lower,0);
             liftCamera.transform.SetLocalPositionAndRotation(bay.center+offset,Quaternion.LookRotation(aim-offset,Vector3.up));
             liftCamera.fieldOfView=Lerp(70,49,lower);
+            liftCamera.farClipPlane=feedMode<=1?130:3500;
+            if(feedMode>0)
+            {
+                Vector3 from,to;
+                switch(feedMode)
+                {
+                    case 1:from=bay.center+new Vector3(0,-7.3f,-11f);to=bay.center+new Vector3(0,-24,2);break;
+                    case 2:from=new Vector3(11,21,-23);to=new Vector3(0,11,-5);break;
+                    case 3:from=new Vector3(0,-4,69);to=new Vector3(0,-27,146);break;
+                    case 4:from=new Vector3(0,7,-66);to=new Vector3(0,-10,-180);break;
+                    default:from=new Vector3(46,27,-37);to=new Vector3(0,8,14);break;
+                }
+                liftCamera.transform.SetLocalPositionAndRotation(from,Quaternion.LookRotation(to-from,Vector3.up));
+                liftCamera.fieldOfView=feedMode==2?49:65;
+                liftCamera.backgroundColor=RenderSettings.fogColor;
+            }
             liftCamera.enabled=true;
             return liftImage;
         }
@@ -74,17 +90,19 @@ namespace AirborneCarrier
         {
             Texture next=null;
             if(power&&page==3)next=LiftFeed();
-            else if(power&&page==0&&plane.targetCam&&plane.targetCam.isActiveAndEnabled)
+            else if(power&&page==5&&plane.targetCam&&plane.targetCam.isActiveAndEnabled)
             {
                 if(!targetDisplay)targetDisplay=Native.Get<Camera>(plane.targetCam,"cam");
                 if(targetDisplay&&targetDisplay.isActiveAndEnabled)next=targetDisplay.targetTexture;
             }
+            if(page==5&&next==null)page=0;
+            if(power&&page==4&&command!=null)next=command.d.texture;
             bool active=next!=null;
             if(active!=video||next!=routedFeed)
             {
                 video=active;routedFeed=next;
                 foreach(var feed in feeds)
-                    if(feed.renderer)Project(feed.renderer,feed.index,video?next:scope.texture,video?1:1.55f);
+                    if(feed.renderer)Project(feed.renderer,feed.index,video?next:scope.texture,video&&page!=4?1:1.55f);
             }
             if(!active||next!=liftImage)DropLift();
         }

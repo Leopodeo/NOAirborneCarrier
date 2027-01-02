@@ -39,19 +39,19 @@ namespace AirborneCarrier
                 var inward=Vector3.ProjectOnPlane(center-hook,Vector3.up);
                 var radial=Vector3.ProjectOnPlane(center-p,Vector3.up);
                 float radius=inward.magnitude,distance=radial.magnitude;
-                var tangent=Vector3.Cross(inward.normalized,Vector3.up);
+                var tangent=Vector3.Cross(inward.normalized,Vector3.up)*ship.OrbitSign;
                 float around=Vector3.Dot(track,tangent);
-                if(radius>Palisade.Radius*.5f&&distance>250&&around>speed*.8f)
+                if(radius>ship.OrbitRadius*.5f&&distance>250&&around>speed*.8f)
                 {
                     // Track the angle still to fly, and the ground speed at
                     // this radius. A trailing aircraft turns on a different
                     // tangent and travels a different distance per second.
                     right=radial.normalized;
-                    forward=Vector3.Cross(right,Vector3.up);
+                    forward=Vector3.Cross(right,Vector3.up)*ship.OrbitSign;
                     yaw=around/radius;
                     inwardSpeed=Vector3.Dot(track,inward.normalized);
                     ratio=Clamp(distance/radius,.45f,1.35f);
-                    aft=Vector3.SignedAngle(forward,tangent,Vector3.up)*Deg2Rad*radius;
+                    aft=Vector3.SignedAngle(forward,tangent,Vector3.up)*Deg2Rad*radius*ship.OrbitSign;
                     across=distance-radius;
                     speed=around;
                     if(holding)
@@ -103,7 +103,7 @@ namespace AirborneCarrier
             // time of the native autopilot. Use its normal terrain avoidance.
             // The plane controller rolls into the new path more slowly at
             // jet speed. Lead by a fraction of the coordinated turn time.
-            float ahead=yaw*Rad2Deg*Clamp(speed*.017f,1.35f,2.55f);
+            float ahead=ship.OrbitSign*yaw*Rad2Deg*Clamp(speed*.017f,1.35f,2.55f);
             var desired=forward*advance+right*shift+Vector3.up*climb;
             var aim=p+Quaternion.AngleAxis(ahead,Vector3.up)*desired.normalized*2400;
             bool aligned=side<105&&Abs(aft)<650;

@@ -29,7 +29,7 @@ namespace AirborneCarrier
             [NonSerialized] internal float yaw,tilt,goalYaw,goalTilt,spin,burst,pause,credit,glow,reportAt;
             [NonSerialized] internal Missile contact;
             [NonSerialized] internal AimSolver director;
-            internal bool Working=>section&&section.hitPoints>32&&!section.IsDetached()&&muzzle;
+            internal bool Working=>section&&section.hitPoints>25&&!section.IsDetached()&&muzzle;
         }
         [SerializeField] Transform[] pads;
         Mount[] mounts=Array.Empty<Mount>();
@@ -70,7 +70,7 @@ namespace AirborneCarrier
             {
                 int side=i<2?-1:1;
                 bool upper=(i&1)==0;
-                var panel=sections[side<0?"MID.P":"MID.S"];
+                var panel=sections["CRAM."+(i+1)];
                 // The two pads lie wholly outboard of the detachable ROOT seam.
                 var at=new Vector3(85*side,upper?2.22f:-1.60f,-22);
                 var deck=Point(panel.transform,"AC-91 / C-RAM "+(i+1),at);
@@ -83,11 +83,11 @@ namespace AirborneCarrier
                 mount.muzzle=Joint(mount.cradle,"Muzzle",Vector3.forward*3.47f);
                 mount.ring.localRotation=Quaternion.Euler(0,mount.rest,0);
                 art?.Assemble(mount);
-                // A direct hit lands on the actual associated damage section.
+                // A direct hit lands on the individual mount's damage section.
                 var root=panel.gameObject.AddComponent<BoxCollider>();
                 root.center=panel.transform.InverseTransformPoint(deck.TransformPoint(Vector3.up*.71f));
                 root.size=new Vector3(2.40f,1.71f,2.38f);
-                var hull=panel.GetComponent<MeshCollider>();
+                var hull=panel.GetComponentInParent<MeshCollider>(true);
                 if(hull)root.sharedMaterial=hull.sharedMaterial;
                 panel.mass+=1540f+Drum*data.info.massPerRound;
                 panel.dragArea+=.26f;
@@ -145,6 +145,17 @@ namespace AirborneCarrier
             return total;
         }
         internal static bool Firing(Palisade p)=>p&&p.TryGetComponent<CramBattery>(out var b)&&b.hotUntil>Time.time;
+        internal bool ReadGun(int index,out int available,out string state)
+        {
+            available=0;state="FAIL";
+            if(index<0||index>=mounts.Length||!ship||!mounts[index].Working)return false;
+            var m=mounts[index];
+            available=m.rounds;
+            state=m.glow>Time.time?"FIRE":DeckLink.Client?"LINK":
+                available==0?"EMPTY":!ship.GunReady(index)?"OFF":!ship.Powered?"PWR":
+                ship.plane.gearDeployed||ship.plane.radarAlt<=65?"SAFE":m.contact?"TRACK":"AUTO";
+            return true;
+        }
 
         // 13 bits for available rounds; each head has 7 bits bearing,
         // 4 elevation and one activity bit. No projectile data on this link.
@@ -210,7 +221,7 @@ namespace AirborneCarrier
                 var head=mounts[i];
                 Missile chosen=null;
                 float best=float.PositiveInfinity;
-                if(head.Working&&head.rounds>0)
+                if(head.Working&&head.rounds>0&&ship.GunReady(i))
                 foreach(var m in tracks)
                 {
                     var r=m.transform.position-head.cradle.position;
@@ -239,17 +250,18 @@ namespace AirborneCarrier
             if(!ship||!ship.Active||!ship.plane.rb||!reference)return;
             var plane=ship.plane;
             bool server=plane.IsServer;
-            bool allowed=ship.LiveCrew&&!plane.gearDeployed&&plane.radarAlt>65&&ship.Powered&&DeckLink.Allowed&&
+            bool allowed=ship.GunsEnabled&&ship.LiveCrew&&!plane.gearDeployed&&plane.radarAlt>65&&ship.Powered&&DeckLink.Allowed&&
                 GameManager.gameResolution==GameResolution.Ongoing;
             if(server&&allowed&&Time.time>=nextSearch)
             {
                 nextSearch=Time.time+.095f;
                 Assign();
             }
-            foreach(var mount in mounts)
+            for(int i=0;i<mounts.Length;i++)
             {
+                var mount=mounts[i];
                 if(!mount.Working)continue;
-                if(server)Control(mount,allowed);
+                if(server)Control(mount,allowed&&ship.GunReady(i));
                 else Move(mount);
             }
         }

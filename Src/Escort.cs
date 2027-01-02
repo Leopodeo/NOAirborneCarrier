@@ -25,6 +25,8 @@ namespace AirborneCarrier
                 prefix:new HarmonyMethod(typeof(Escort),nameof(Patrol)));
             h.Patch(AccessTools.Method(typeof(CombatAI),nameof(CombatAI.ChooseHQTarget)),
                 postfix:new HarmonyMethod(typeof(Escort),nameof(ProtectCarrier)));
+            h.Patch(AccessTools.Method(typeof(Pilot),nameof(Pilot.Fire)),
+                prefix:new HarmonyMethod(typeof(Escort),nameof(ConfirmStrike)));
         }
         internal static void Assign(Bay home,Aircraft a,int slot)
         {
@@ -60,21 +62,30 @@ namespace AirborneCarrier
             if(!ReferenceEquals(crew,null))detail.Remove(crew);
             home=null;
         }
-        static bool Patrol(Pilot __0,Unit ___currentTarget,ref float ___timeWithoutTarget)
+        static bool Patrol(Pilot __0,Unit ___currentTarget,ref float ___timeWithoutTarget,ref bool ___allowTargetAssessment)
         {
             if(detail.Count==0||!__0||!detail.TryGetValue(__0,out var e)||!e)return true;
             e.forming=false;
             var a=e.plane;
             if(!a||a.disabled||a.Player||!a.LocalSim||e.home==null||!e.home.ship||!e.home.ship.Active||
                 !e.home.ship.LiveCrew||e.home.carrier.NetworkHQ!=a.NetworkHQ)return true;
+            bool queued=e.home.ship.RecallPending(a);
+            // A new order can arrive in a native bombing or gunnery pass
+            // during which the normal five-second target search is paused.
+            if(queued||e.home.ship.Striking&&___currentTarget&&!e.home.ship.Approved(___currentTarget))
+                ___allowTargetAssessment=true;
             if(Time.time-e.start>5)
             {
                 if(a.GetMissileWarningSystem()?.knownMissiles.Count>0)return true;
-                if(___currentTarget&&!___currentTarget.disabled)
+                if(!queued&&___currentTarget&&!___currentTarget.disabled&&___currentTarget.NetworkHQ&&___currentTarget.NetworkHQ!=a.NetworkHQ)
                 {
                     bool engagesAir=___currentTarget is Aircraft other&&other.radarAlt>40&&
                         (other.transform.position-e.home.ship.transform.position).sqrMagnitude<18000f*18000f;
-                    if(!e.home.ship.cover||engagesAir||e.AssignedContact(___currentTarget))return true;
+                    if(e.home.ship.Striking)
+                    {
+                        if(e.task==___currentTarget&&e.home.ship.Approved(___currentTarget))return true;
+                    }
+                    else if(!e.home.ship.cover||engagesAir||e.AssignedContact(___currentTarget))return true;
                 }
                 if(a.GetFuelLevel()<Max(.08f,a.GetAircraftParameters().lowFuelThreshold))return true;
             }
@@ -145,16 +156,18 @@ namespace AirborneCarrier
                 var inside=Vector3.ProjectOnPlane(center-carrier.transform.position,Vector3.up);
                 var radial=Vector3.ProjectOnPlane(center-point,Vector3.up);
                 float radius=inside.magnitude,distance=radial.magnitude;
-                var heading=Vector3.Cross(inside.normalized,Vector3.up);
+                var heading=Vector3.Cross(inside.normalized,Vector3.up)*ship.OrbitSign;
                 float around=Vector3.Dot(track,heading);
-                if(radius>Palisade.Radius*.5f&&distance>250&&around>speed*.8f)
+                if(radius>ship.OrbitRadius*.5f&&distance>250&&around>speed*.8f)
                 {
                     right=radial.normalized;
-                    forward=Vector3.Cross(right,Vector3.up);
+                    forward=Vector3.Cross(right,Vector3.up)*ship.OrbitSign;
                     float cruise=Clamp(around,min+9,prop?93:max-11);
-                    float targetRadius=Clamp(radius*cruise/around-lateral,radius*.45f,radius*1.48f);
+                    float targetRadius=Clamp(radius*cruise/around-lateral*ship.OrbitSign,radius*.45f,radius*1.48f);
                     across=distance-targetRadius;
-                    along=(Vector3.SignedAngle(forward,heading,Vector3.up)*Deg2Rad-back/radius)*distance;
+                    along=(Vector3.SignedAngle(forward,heading,Vector3.up)*Deg2Rad*ship.OrbitSign-back/radius)*distance;
+                    // This local axis points inward on either orbit, so the turn
+                    // lead remains positive after reversing the tangent.
                     lead=around/radius;
                     desired=lead*distance;
                 }
@@ -186,8 +199,10 @@ namespace AirborneCarrier
         float nextDefence,burstEnd;
         internal void Defend()
         {
-            if(!Active||!plane.IsServer||!plane.LocalSim||plane.Player||!LiveCrew)return;
+            if(!Active||!plane.IsServer||!plane.LocalSim||!LiveCrew)return;
+            WingCommandsTick();
             AirWingUpdate();
+            if(plane.Player)return;
             var cm=plane.countermeasureManager;
             if(cm==null||cm.StationCount==0)return;
             if(burstEnd>0&&Time.time>=burstEnd)

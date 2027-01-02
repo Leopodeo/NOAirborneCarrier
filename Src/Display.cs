@@ -149,27 +149,62 @@ namespace AirborneCarrier
                 lastX=dx;lastY=dy;
             }
         }
-        static int[][] maps;
+        static int[][] maps,compactMaps;
+        static byte[] structurePick;
+        internal static int StructureAt(int x,int y)
+        {
+            if(structurePick==null||x<0||x>=512||y<0||y>=360)return -1;
+            return structurePick[(359-y)*512+x]-1;
+        }
+        // The engineering inset is centred between the row of tabs and
+        // the section selector. Use the same projection for live mounts.
+        internal static Vector2Int CompactPoint(Vector3 position)=>new Vector2Int(
+            256+RoundToInt(position.x*(256f*1.6f*.66f/281f)),
+            180-RoundToInt((position.z-8.3f)*(256f*1.6f*.66f/281f)));
         // Project the same zone masks as the HUD into the central MFD. Store
         // just the covered texels, so there is no readback during flight.
         internal static void MapAirframe(Texture2D atlas)
         {
             var alpha=atlas.GetPixels32();
             maps=new int[Assets.Sections.Count+1][];
+            compactMaps=new int[maps.Length][];
             for(int i=0;i<maps.Length;i++)
             {
                 bool wire=i==maps.Length-1;
                 int u=wire?1024:(i%8)*256,v=wire?0:(i/8)*256;
                 var area=new List<int>();
+                var inset=new List<int>();
                 for(int y=0;y<256;y++)for(int x=0;x<256;x++)
                 {
                     if(alpha[(v+y)*atlas.width+u+x].a<(wire?65:120))continue;
                     int sx=256+RoundToInt((x-128)*1.6f),sy=194+RoundToInt((y-128)*1.6f);
                     if(sy>305||sy<75)continue;
                     area.Add(sy*512+sx);
+                    int dx=256+RoundToInt((x-128)*1.6f*.66f);
+                    int dy=179+RoundToInt((y-128)*1.6f*.66f);
+                    inset.Add(dy*512+dx);
                 }
                 maps[i]=area.ToArray();
+                compactMaps[i]=inset.ToArray();
             }
+            // Give small sections priority where two projected masks overlap.
+            structurePick=new byte[512*360];
+            for(int i=0;i<maps.Length-1;i++)
+                foreach(var p in maps[i])
+                {
+                    void Mark(int at)
+                    {
+                        int old=structurePick[at]-1;
+                        if(old<0||maps[old].Length>maps[i].Length)structurePick[at]=(byte)(i+1);
+                    }
+                    Mark(p);Mark(p+1);Mark(p+512);Mark(p+513);
+                }
+        }
+        internal void CompactSection(int zone,Color32 tint)
+        {
+            if(compactMaps==null||zone>=compactMaps.Length-1)return;
+            foreach(int p in compactMaps[zone<0?compactMaps.Length-1:zone])
+                pixels[p]=pixels[p+1]=pixels[p+512]=pixels[p+513]=tint;
         }
         internal void Section(int zone,Color32 tint)
         {

@@ -42,7 +42,7 @@ namespace AirborneCarrier
         }
         internal static void Close()
         {
-            if(ship)ship.armedUntil=0;
+            if(ship)ship.SafeDeck();
             var cam=CameraStateManager.i;
             if(cam&&cam.currentState==cam.cockpitState&&ship&&cam.followingUnit==ship.plane)
             {
@@ -116,6 +116,11 @@ namespace AirborneCarrier
                 touched=hit;notification=ship.LoadoutKnob(hit,wheel>0?1:-1);
                 feedback=Time.unscaledTime+2.6f;
             }
+            else if(hit!=null&&hit.id.StartsWith("dial")&&Abs(wheel)>.05f)
+            {
+                touched=hit;notification=ship.TurnDial(hit.id[4]-'0',wheel>0?1:-1);
+                ship.ReportAction(notification);feedback=Time.unscaledTime+1.6f;
+            }
             else if(hit!=null&&pressed)
             {
                 touched=hit;notification=ship.Press(hit);feedback=Time.unscaledTime+1.6f;
@@ -175,6 +180,7 @@ namespace AirborneCarrier
         {
             internal string id,label;
             internal int setting=-1;
+            internal Quaternion rot;
             internal Vector3 position;
             internal float w,h;
             internal Func<string> action;
@@ -189,6 +195,8 @@ namespace AirborneCarrier
         internal Vector3 Hat(Push b)=>transform.TransformPoint(origin+face*b.position);
         internal Push Pick(Ray ray)
         {
+            var physical=TerminalPick(transform.InverseTransformPoint(ray.origin),transform.InverseTransformDirection(ray.direction));
+            if(physical!=null)return physical;
             var inv=Quaternion.Inverse(face);
             var local=inv*(transform.InverseTransformPoint(ray.origin)-origin);
             var dir=inv*transform.InverseTransformDirection(ray.direction);
@@ -209,7 +217,7 @@ namespace AirborneCarrier
             if(button==null||!Active||!LiveCrew||!GameManager.IsLocalAircraft(plane))return "NO CONTROL";
             nextPage=0;Pulse(button.id);Click(button.id);
             string result=button.action();
-            SwitchResponse(button.id,result);
+            ReportAction(result);SwitchResponse(button.id,result);
             return result;
         }
         internal string LoadoutKnob(Push hit,int delta)
@@ -231,25 +239,12 @@ namespace AirborneCarrier
         }
         internal bool SettingVisible(int index)
         {
-            if(page!=1||!guided||blank)return false;
-            if(index==0)return !turning;
-            if(index==2)foreach(var b in bays)if(b!=null&&b.stage>=Stage.Approach)return false;
-            return true;
+            return page==1&&guided&&!blank&&DirectorAdjustable(index);
         }
         string AdjustSetting(int index,int direction)
         {
             if(!SettingVisible(index))return "DIRECTOR UNAVAILABLE";
-            if(index==0)
-            {
-                course=Repeat(course+direction*5,360);return "TRACK "+(RoundToInt(course)%360).ToString("000")+"°";
-            }
-            if(index==1)
-            {
-                targetAltitude=Clamp(Round(targetAltitude*.01f)*100+direction*100,650,8000);
-                return "ALTITUDE "+RoundToInt(Height(targetAltitude))+(Metric?" M":" FT");
-            }
-            targetSpeed=Clamp(targetSpeed+direction*5,100,178);
-            return "AIRSPEED "+RoundToInt(SpeedUnits(targetSpeed))+(Metric?" KM/H":" KT");
+            return DirectorDial(index,direction);
         }
         string Release()
         {
@@ -336,7 +331,7 @@ namespace AirborneCarrier
             else if(order==Order.WaveOff)b.WaveOff("Wave off");
             else failure=b.Recover(escort,true);
             if(failure!=null)return failure;
-            page=3;armedUntil=0;
+            feedMode=0;page=3;armedUntil=0;
             return side+result;
         }
         string SwitchGear()
@@ -370,20 +365,21 @@ namespace AirborneCarrier
             Soft(3,"ID  /  IDENTIFICATION",()=>{page=0;ident=!ident;return ident?"IFF ON":"IFF OFF";});
             Soft(4,"WPN  /  NEXT WEAPON",()=>{plane.pilots[0].NextWeapon();return plane.weaponManager.currentWeaponStation?.WeaponInfo?.shortName??"EMPTY";});
             Soft(5,"CM  /  NEXT COUNTERMEASURE",ChangeCM);
-            Soft(6,"BAY  /  LIFT CAMERA",()=>{page=page==3?0:3;return page==3?"LIFT CAMERA":"RADAR SCOPE";});
+            Soft(6,"BAY  /  LIFT CAMERA",()=>{feedMode=0;page=page==3?0:3;return page==3?"LIFT CAMERA":"RADAR SCOPE";});
             Soft(7,"SYS  /  AIRFRAME STATUS",()=>{page=page==2?0:2;return page==2?"AIRFRAME":"RADAR SCOPE";});
             for(int i=0;i<2;i++)
             {
                 int side=i;
                 Key(i==0?"port":"starboard",i==0?"PORT LIFT  /  REPEAT FOR CAMERA":"STARBOARD LIFT  /  REPEAT FOR CAMERA",-1.29f+.064f*i,-.126f,()=>{
-                    armedUntil=0;
-                    if(lane==side){page=page==3?0:3;return page==3?"LIFT CAMERA":"RADAR SCOPE";}
+                    SafeDeck();
+                    if(lane==side){feedMode=0;page=page==3?0:3;return page==3?"LIFT CAMERA":"RADAR SCOPE";}
                     lane=side;return lane==0?"PORT SELECTED":"STARBOARD SELECTED";
                 },.029f,.034f);
             }
             Key("arm","RELEASE INTERLOCK",-1.162f,-.126f,()=>{
+                batchDeadline=0;
                 if(armedUntil>Time.time){armedUntil=0;return "SAFE";}
-                string caution=bays[lane]?.Ready();if(caution!=null)return caution;
+                string caution=bays[lane]?.Ready(Operations.DispatchSlot(bays[lane]));if(caution!=null)return caution;
                 armedUntil=Time.time+10;return lane==0?"PORT ARMED   10 S":"STARBOARD ARMED   10 S";
             },.026f,.031f);
             Key("release","LAUNCH SELECTED AI AIRCRAFT",-1.098f,-.126f,Release,.025f,.03f);
@@ -408,7 +404,7 @@ namespace AirborneCarrier
             Key("gear","LANDING GEAR",-.54f,-.334f,SwitchGear,.036f,.086f,-.04f);
             Key("hold","HEADING HOLD / MANUAL",-.366f,-.238f,()=>Guidance(false),.028f,.03f);
             Key("orbit","ORBIT / MANUAL",-.302f,-.238f,()=>Guidance(true),.028f,.03f);
-            Key("view","HEADING UP / NORTH UP",-.954f,.014f,()=>{northUp=!northUp;page=0;return northUp?"NORTH UP":"HEADING UP";},.044f,.017f);
+            Key("view","HEADING UP / NORTH UP",-.957f,.027f,()=>{northUp=!northUp;page=0;return northUp?"NORTH UP":"HEADING UP";},.044f,.017f);
             // The six touch regions lie directly over the painted +/- keys
             // on the 512 x 360 FLT display. Other pages have no touch regions.
             for(int i=0;i<3;i++)for(int j=0;j<2;j++)

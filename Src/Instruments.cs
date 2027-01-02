@@ -42,6 +42,7 @@ namespace AirborneCarrier
         {
             // The texture is shared across crew stations. Compensate for the
             // different physical width/height of each instrument face.
+            command=new Mfd(new Display("Command"));
             flight=new Display("Flight",1.44f);propulsion=new Display("Propulsion",.61f);
             systems=new Display("Deck",.69f);pedestal=new Display("Navigation",1.10f);
             scope=new Display("Scope");defence=new Display("Stores",1.19f);energy=new Display("Bus",4.45f);
@@ -58,7 +59,7 @@ namespace AirborneCarrier
                 foreach(var m in p.Shape.materials)
                 {
                     string role=m.name.Substring(m.name.IndexOf('@')+1);
-                    var screen=role=="Primary display"?flight:role=="Engine display"?propulsion:
+                    var screen=role=="Command"?command.d:role=="Primary display"?flight:role=="Engine display"?propulsion:
                         role=="Systems display"?systems:role=="Auxiliary"?pedestal:role=="Tactical"?scope:
                         role=="Weapons"?defence:role=="Power"?energy:null;
                     if(screen!=null)
@@ -96,7 +97,7 @@ namespace AirborneCarrier
             Indicators(!lost);
             if(lost)
             {
-                flight.PowerOff();propulsion.PowerOff();systems.PowerOff();pedestal.PowerOff();
+                command.d.PowerOff();flight.PowerOff();propulsion.PowerOff();systems.PowerOff();pedestal.PowerOff();
                 scope.PowerOff();defence.PowerOff();energy.PowerOff();
                 return;
             }
@@ -104,7 +105,8 @@ namespace AirborneCarrier
             var velocity=plane.CockpitRB().linearVelocity;
             Attitude(velocity);
             flight.Upload();
-            if(!video){Situational();scope.Upload();}
+            if(startup!=null&&!startup.Complete)BootTerminal();else RenderTerminal();
+            if(!video&&page!=4){Situational();scope.Upload();}
             // Engine, stores and deck data are slower than the attitude and PPI.
             // A key press invalidates the interval for immediate visual feedback.
             if(!aux)return;
@@ -152,7 +154,7 @@ namespace AirborneCarrier
                 int x=65+i%4*127,y=89+i/4*178;
                 var g=gauges[i];var e=g.fan;
                 bool failed=g.Failed;
-                string status=failed?"FAIL":g.Damaged?"DMG":!plane.Ignition?"OFF":!g.Online?"LOW":"NOM";
+                string status=failed?"FAIL":g.Damaged?"DMG":Cut(i)?"CUT":!plane.Ignition?"OFF":!g.Online?"LOW":"NOM";
                 var tint=failed?red:status=="NOM"?green:amber;
                 float spin=e?Clamp01(e.GetRPMRatio()):0;
                 float force=failed?0:Max(0,e.GetThrust());
@@ -188,7 +190,7 @@ namespace AirborneCarrier
             d.Number(192,9,magazine*.001f,magazine>0?cyan:amber,3,"MAG "," t",1);
             d.Number(363,9,load,green,3,"LOAD ");
             d.Number(445,9,Capacity,green,3,"/ ");
-            bool live=page==3&&liftCamera;
+            bool live=page==3&&liftCamera&&feedMode<=1;
             for(int i=0;i<2;i++)
             {
                 int x=i==0?128:384;
@@ -263,7 +265,7 @@ namespace AirborneCarrier
             string issue=null;
             if(b0!=null)
             {
-                if(!b0.Busy)issue=b0.Ready();
+                if(!b0.Busy)issue=b0.Ready(Operations.DispatchSlot(b0));
                 else if(b0.stage==Stage.Approach||b0.stage==Stage.Hold||b0.state=="WAVE OFF")issue=b0.message;
             }
             if(notice!=issue){notice=issue;noticeText=issue?.ToUpperInvariant();}
@@ -273,7 +275,7 @@ namespace AirborneCarrier
             else if(b0!=null&&b0.Deploying)d.Number(256,328,b0.stock,cyan,3,"DEPLOY ALL   /   "," LEFT");
             else if(b0!=null&&b0.stage==Stage.Standby&&b0.duration>0)
                 d.Number(256,328,CeilToInt(b0.duration),green,3,"DOOR CLOSES IN "," s");
-            else if(live)d.Text(256,328,lane==0?"PORT LIFT   /   VIDEO":"STBD LIFT   /   VIDEO",green,3);
+            else if(page==3&&liftCamera)d.Text(256,328,(feedMode<=1?(lane==0?"PORT ":"STBD "):"")+views[feedMode]+"   /   VIDEO",green,3);
             else if(damaged>0)d.Number(256,328,damaged,amber,3,suffix:" SECTIONS DAMAGED");
             else if(b0!=null&&b0.Busy)d.Number(256,328,b0.slot+1,cyan,3,lane==0?"PORT   /   RAIL ":"STBD   /   RAIL ");
             else d.Text(256,328,"STRUCTURE NOMINAL",green,3);
@@ -301,6 +303,7 @@ namespace AirborneCarrier
             foreach(var gauge in gauges)gauge.Release();
             foreach(var legend in legends.Values)if(legend)Destroy(legend);
             legends.Clear();
+            Destroy(command.d.texture);command=null;
             Destroy(flight.texture);Destroy(propulsion.texture);Destroy(systems.texture);Destroy(pedestal.texture);Destroy(scope.texture);Destroy(defence.texture);Destroy(energy.texture);
             displays.Clear();feeds.Clear();lamps.Clear();grips.Clear();instrumentBinding.Clear();
             gauges=null;lampColors=null;transponders=null;

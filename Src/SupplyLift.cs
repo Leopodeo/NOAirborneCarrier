@@ -8,9 +8,9 @@ namespace AirborneCarrier
         internal SupplyLift supply;
     }
 
-    // The transport remains in flight. Its payload crosses the gap on the
-    // receiving platform. Never occupy a fighter berth or take flight controls.
-    internal sealed class SupplyLift
+    // The dorsal elevator is independent of the two lower fighter lifts.
+    // Physical landing and rear-ramp unloading live in SupplyLanding.cs.
+    internal sealed partial class SupplyLift
     {
         readonly Palisade ship;
         readonly SupplyLiftArt art;
@@ -22,16 +22,18 @@ namespace AirborneCarrier
         internal const float Surface=9.55f,Hold=1.5f;
         internal uint DonorId{get;private set;}
         internal byte Level{get;private set;}
-        internal bool Moving=>position>0&&position<2;
+        internal bool Moving=>position>0&&position<2||LandingMoving;
         internal string Status
         {
             get
             {
+                if(Captured)return LandingStatus;
+                if(clearing)return "Climb clear";
                 if(received)return "Cargo received";
                 if(!donor)return position>0?"Closing":null;
                 var type=donor.definition.code;
                 if(dwell>0)return type+"   /   "+RoundToInt(100*dwell/Hold)+"%";
-                if(position>=2)return type+"   /   Receiving";
+                if(position>=2)return type+(Wheels(donor)?"   /   Land":"   /   Receiving");
                 return type+"   /   "+RoundToInt((Center-donor.transform.position).magnitude)+" m";
             }
         }
@@ -87,13 +89,12 @@ namespace AirborneCarrier
             if(next!=donor)checkAt=0;
             donor=next;DonorId=donor?donor.NetId:0;
         }
-        // Aim the cargo itself at the receiver for a sling. An internal load
-        // is unloaded directly below the transport's centreline.
+        // Sling cues reference the suspended load, landing cues the wheel plane.
         internal Vector3 Aim(Aircraft a)
         {
             var sling=SupplyCargo.Slung(a);
             var bias=sling?sling.transform.position-a.transform.position:Vector3.zero;
-            return Center+ship.transform.up*(sling?4.5f:13)-bias;
+            return Center+ship.transform.up*(sling?4.5f:Height(a))-bias;
         }
         internal Vector3 Error(Aircraft a,out Vector3 speed)
         {
@@ -102,11 +103,22 @@ namespace AirborneCarrier
             var point=sling?sling.transform.position:a.transform.position;
             var v=sling&&sling.rb?sling.rb.linearVelocity:a.rb.linearVelocity;
             speed=tr.InverseTransformDirection(v-carrier.rb.GetPointVelocity(point));
-            return tr.InverseTransformPoint(point)-Vector3.up*(Surface+(sling?4.5f:13));
+            return tr.InverseTransformPoint(point)-Vector3.up*(Surface+(sling?4.5f:Height(a)));
         }
         string Guidance(Aircraft a,Vector3 e,Vector3 v)
         {
             if(!Available)return "LIFT UNAVAILABLE";
+            if(Wheels(a))
+            {
+                if(!WheelsDown(a))return "LOWER GEAR";
+                if(e.y<-.65f)return "CLIMB";
+                if(Abs(e.x)>2.3f||Abs(e.z)>4||e.y>1.45f)return "LINE UP";
+                if(Quaternion.Angle(a.transform.rotation,ship.transform.rotation)>7)return "MATCH HEADING / BANK";
+                if(Abs(v.z)>3.5f||Abs(v.x)>2||Abs(v.y)>2.5f)return "MATCH SPEED";
+                if(position<1.999f)return "LIFT OPENING";
+                if(!a.GetComponentInChildren<CargoRamp>(true))return "RAMP DAMAGED";
+                return null;
+            }
             if(e.y< -3)return "CLIMB";
             if(Abs(e.x)>4||e.y>4||Abs(e.z)>7)return "LINE UP";
             if(Vector3.Dot(a.transform.forward,ship.transform.forward)<.978f||
@@ -153,6 +165,19 @@ namespace AirborneCarrier
             if(!carrier.IsServer)return;
             float dt=Time.deltaTime;
             if(dt<=0)return;
+            if(Captured){LandingStep(dt);return;}
+            if(clearing)
+            {
+                if(Friend(donor)&&Time.time<receiptUntil)
+                {
+                    var delta=ship.transform.InverseTransformPoint(donor.transform.position);
+                    if(Abs(delta.x)<12&&Abs(delta.z)<22&&delta.y<Surface+12)return;
+                }
+                clearing=false;
+                receiptUntil=0;
+                donor=null;DonorId=0;ready=false;
+                nextSearch=Time.time+5;
+            }
             if(received)
             {
                 float p=Time.time<receiptUntil?2:MoveTowards(position,0,dt*.8f);
@@ -183,6 +208,7 @@ namespace AirborneCarrier
             if(!open||position<2){dwell=0;return;}
             var e=Error(donor,out var velocity);
             if(Guidance(donor,e,velocity)!=null){dwell=0;return;}
+            if(Wheels(donor)){BeginLanding();return;}
             dwell=Min(Hold,dwell+dt);
             Level=(byte)(128+RoundToInt(dwell/Hold*63));
             if(dwell<Hold)return;
@@ -193,6 +219,10 @@ namespace AirborneCarrier
             }
             Level=192;receiptUntil=Time.time+.95f;
             Paint(2,true);
+            Report(stores,fuel);
+        }
+        void Report(float stores,float fuel)
+        {
             string report=$"AC-91     +{stores:N0} kg stores    +{fuel:N0} kg fuel";
             if(GameplayUI.i&&(GameManager.IsLocalAircraft(donor)||GameManager.IsLocalAircraft(carrier)))
                 GameplayUI.i.GameMessage(report);
@@ -201,6 +231,8 @@ namespace AirborneCarrier
         internal string Readout(Aircraft a,Vector3 e,Vector3 v,out string hint)
         {
             hint="HOLD ABOVE DECK";
+            if(a==donor&&Captured)return LandingCue(out hint);
+            if(a==donor&&clearing){hint="CLIMB CLEAR";return "LIFT RELEASED";}
             if(received&&a.NetId==DonorId){hint="CLIMB CLEAR";return "DELIVERY ACCEPTED";}
             if(DonorId!=0&&DonorId!=a.NetId){hint="HOLD CLEAR";return "LIFT BUSY";}
             if(!Available){hint="STAND BY";return "LIFT UNAVAILABLE";}
@@ -210,6 +242,19 @@ namespace AirborneCarrier
                 hint="STAND BY";return "NO REQUEST";
             }
             var instruction=Guidance(a,e,v);
+            if(Wheels(a))
+            {
+                hint="LAND ON PLATFORM";
+                if(instruction==null)return "WHEEL LOCK";
+                if(instruction=="LINE UP")
+                {
+                    if(Abs(e.z)>4)hint=e.z>0?"MOVE BACK":"CLOSE   "+RoundToInt(-e.z)+" m";
+                    else if(Abs(e.x)>2.3f)hint=e.x>0?"LEFT":"RIGHT";
+                    else hint="DESCEND SLOWLY";
+                    return "WHEELS   "+Max(0,e.y).ToString("F1")+" m";
+                }
+                return instruction;
+            }
             if(instruction==null){hint="HOLD STEADY";return "TRANSFER   "+RoundToInt(100*dwell/Hold)+"%";}
             if(instruction!="LINE UP")return instruction;
             int x=RoundToInt(Abs(e.x)),y=RoundToInt(Abs(e.y));

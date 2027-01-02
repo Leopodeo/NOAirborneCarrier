@@ -144,8 +144,8 @@ namespace AirborneCarrier
     }
     internal static class Protocol
     {
-        // v8 uses catalogue IDs for all aircraft and carries the cargo lift.
-        internal const ushort Version=8;
+        // v9 adds independent equipment sections and carrier controls.
+        internal const ushort Version=9;
         internal const string CatalogueError="Aircraft or stores differ. Match aircraft mods and loadouts with the host.";
         static DeckCatalogue current;
         internal static DeckCatalogue Catalogue

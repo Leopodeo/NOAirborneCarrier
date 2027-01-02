@@ -69,10 +69,22 @@ namespace AirborneCarrier
         {
             if(detail.Count==0||!(__0 is Aircraft a)||!a||a.Player||!a.IsServer||a.disabled||
                 a.pilots==null||a.pilots.Length==0||!a.pilots[0]||
-                !detail.TryGetValue(a.pilots[0],out var e)||!e||!e.autonomous)return;
+                !detail.TryGetValue(a.pilots[0],out var e)||!e)return;
             var ship=e.home?.ship;
-            if(!ship||!ship.WingAuthority||!ship.cover||a.NetworkHQ!=ship.plane.NetworkHQ||
+            if(!ship||!ship.Active||!ship.LiveCrew||a.NetworkHQ!=ship.plane.NetworkHQ||
                 e.crew.currentState!=e.crew.AICombatState||e.home.guest==a)return;
+            if(ship.RecallPending(a))
+            {
+                e.task=null;
+                __result=new CombatAI.TargetSearchResults(null,null,0,__result.outOfAmmo,false);
+                return;
+            }
+            if(ship.Striking)
+            {
+                e.Designate(__2,ref __result);
+                return;
+            }
+            if(!e.autonomous||!ship.WingAuthority||!ship.cover)return;
             Unit selected=null;
             WeaponStation weapon=null;
             float best=0,opportunity=0;

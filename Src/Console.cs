@@ -21,7 +21,8 @@ namespace AirborneCarrier
         static string toast;
         const CursorFlags Flag=(CursorFlags)(1<<17);
         internal static bool Suppress(Pilot __instance)
-            =>!((Visible||Hands.Active)&&__instance&&__instance.aircraft&&GameManager.IsLocalAircraft(__instance.aircraft));
+            =>!(__instance&&__instance.aircraft&&(SupplyLift.Secured(__instance.aircraft)||
+                (Visible||Hands.Active)&&GameManager.IsLocalAircraft(__instance.aircraft)));
         internal static void Message(string text)
         {
             toast=text;until=Time.unscaledTime+5;next=0;
@@ -82,6 +83,7 @@ namespace AirborneCarrier
                 return;
             }
             if(!Local(out var p)){if(Visible)Hide();return;}
+            if(CarrierPicker.Open)return;
             if(pending!=null)
             {
                 if(p.Aircraft)
@@ -227,7 +229,12 @@ namespace AirborneCarrier
             {
                 if(ship.supply?.Status is string delivery)ui.Pair("Top lift",delivery,Panel.green);
                 ui.Pair("Service stores",RoundToInt(ship.magazine)+" kg   /   "+RoundToInt(a.GetFuelQuantity()*.001f)+" t fuel");
-                ui.Step("AI orders",ship.cover?"Close air cover":"Faction tasking",k=>Command(ship,Order.Cover,ship.cover?-1:1,()=>ship.cover=!ship.cover),"wing-task");
+                if(!DeckLink.Client)
+                {
+                    ui.Step("AI orders",ship.WingModeLabel,k=>Message(ship.CycleWingMode(k)),"wing-task");
+                    ui.Two("Strike selected",()=>Message(ship.StrikeSelected()),ship.AutoWing?"Auto wing ON":"Auto wing OFF",()=>Message(ship.ToggleAutoWing()),"airwing");
+                }
+                else ui.Step("AI orders",ship.cover?"Close air cover":"Faction tasking",k=>Command(ship,Order.Cover,ship.cover?-1:1,()=>ship.cover=!ship.cover),"wing-task");
             }
             foreach(var bay in ship.bays)if(bay!=null)DeckPage(p,bay,own);
             if(ship.CanDirect(p)&&ship.bays.Any(b=>b!=null&&!b.Busy&&b.stock>0))
@@ -258,7 +265,7 @@ namespace AirborneCarrier
             if(ship.bays.Any(b=>b!=null&&b.stage>=Stage.Approach))
                 ui.Pair("Recovery speed",RoundToInt(ship.ManagedSpeed*3.6f)+" km/h",Panel.amber);
             else ui.Step("Airspeed",RoundToInt(ship.targetSpeed*3.6f)+" km/h",k=>Command(ship,Order.Speed,k,()=>ship.targetSpeed=Clamp(ship.targetSpeed+k*5,100,178)),"speed");
-            if(!ship.turning)ui.Step("Heading",RoundToInt(ship.course).ToString("000")+"°",k=>Command(ship,Order.Course,k,()=>ship.course=Repeat(ship.course+k*5,360)),"course");
+            if(!ship.turning)ui.Step("Heading",RoundToInt(ship.course).ToString("000")+"°",k=>Command(ship,Order.Course,k,()=>{ship.directTo=false;ship.course=Repeat(ship.course+k*5,360);}),"course");
             if(fly)ui.Button("Resume manual flight",()=>ship.guided=false,"manual");
         }
         static void DeckPage(Player p,Bay bay,bool fly)

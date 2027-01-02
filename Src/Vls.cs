@@ -23,6 +23,8 @@ namespace AirborneCarrier
                 postfix:new HarmonyMethod(typeof(Vls),nameof(Removed)));
             h.Patch(AccessTools.DeclaredMethod(typeof(WeaponStation),"LaunchMount"),
                 prefix:new HarmonyMethod(typeof(Vls),nameof(Next)));
+            h.Patch(AccessTools.DeclaredMethod(typeof(WeaponStation),"SafetyIsOn"),
+                postfix:new HarmonyMethod(typeof(Vls),nameof(CheckSelector)));
         }
 
         static void Seat(MountedMissile __instance,Aircraft __0,Hardpoint __1)
@@ -80,21 +82,34 @@ namespace AirborneCarrier
             VlsArt.Spent(a,cell.bank,cell.slot);
         }
 
+        // Keep native gear and ground safeties. Report a locked-out station to
+        // both the game HUD and the AC-91 crew before they press the trigger.
+        static void CheckSelector(WeaponStation __instance,Aircraft __0,int ___weaponIndex,ref bool __result)
+        {
+            if(__result||!Plugin.IsOurs(__0)||__instance.Cargo||__instance.Ammo<=0||
+               !__instance.WeaponInfo||!__instance.WeaponInfo.missile||
+               !__0.TryGetComponent<Palisade>(out var ship)||!ship.bound)return;
+            __result=ship.NextRound(__instance,___weaponIndex)<0;
+        }
+
         // The game combines pylon and VLS rounds of the same type in one
-        // station. A torn pylon must not consume the trigger press or stall
-        // the cursor in front of intact rounds. Use the same rule on peers.
+        // station. Keep the native fired prefix intact for partial rearming.
+        // This second check also gates salvo steps already scheduled by the game.
         static bool Next(WeaponStation __instance,Unit __0,ref int ___weaponIndex)
         {
             if(!(__0 is Aircraft a)||!Plugin.IsOurs(a)||__instance.Cargo)return true;
+            if(!a.TryGetComponent<Palisade>(out var ship))return true;
             var weapons=__instance.Weapons;
-            while(___weaponIndex>=0&&___weaponIndex<weapons.Count)
+            int i=ship.NextRound(__instance,___weaponIndex);
+            if(i<0)return false;
+            if(i>___weaponIndex&&!DeckLink.Online)
             {
-                var weapon=weapons[___weaponIndex];
-                if(weapon&&(!(weapon is MountedMissile)||weapon.IsAttached()&&weapon.GetAmmoLoaded()>0))
-                    return true;
-                ___weaponIndex++;
+                var selected=weapons[i];
+                for(int at=i;at>___weaponIndex;at--)weapons[at]=weapons[at-1];
+                weapons[___weaponIndex]=selected;
             }
-            return false;
+            else ___weaponIndex=i;
+            return true;
         }
     }
 
@@ -134,6 +149,8 @@ namespace AirborneCarrier
         int bank,number;
         float ready,angle,drop,returnFrom,returnAt,returnTarget;
         bool returning,turning,restocked;
+        internal float IndexAngle=>angle;
+        internal float TimeToLock=>Mathf.Max(0,ready-Time.time);
         AudioSource driveSound;
         Palisade ship;
         int next;

@@ -66,6 +66,7 @@ namespace AirborneCarrier
         void FixedUpdate()
         {
             if(!bound||!plane||bays[0]==null)return;
+            this.supply?.FixedLanding();
             foreach(var b in bays)
                 if(b.stage>=Stage.Hoist&&b.guest&&b.guest.LocalSim&&b.guest.rb)b.DriveHook();
             if(!plane.LocalSim||plane.disabled)return;
@@ -83,6 +84,7 @@ namespace AirborneCarrier
         }
         void Depart()
         {
+            supply?.Detach();
             Fleet.Remove(this);
             foreach(var b in bays)b?.Dispose();
         }
@@ -227,7 +229,7 @@ namespace AirborneCarrier
             inherited=PointVelocity;
             exitVelocity=inherited-tr.up*7.2f;
             var pose=tr.rotation*Quaternion.Euler(2.4f,0,0);
-            var aircraft=plan.Launch(pilot,faction,exitPosition,pose,exitVelocity);
+            var aircraft=plan.Launch(pilot,faction,exitPosition,pose,exitVelocity,fromDeck:true);
             if(!aircraft){Cancel("Flight refused");return;}
             ReleasedSlot();
             float issue=aircraft.GetFuelQuantity();

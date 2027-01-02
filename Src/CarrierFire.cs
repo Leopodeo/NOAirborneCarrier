@@ -53,14 +53,14 @@ namespace AirborneCarrier
                 if(!info||!info.missile||info.nuclear||info.laserGuided||!info.weaponPrefab||
                     station.Cargo||station.SalvoInProgress||station.SafetyIsOn(plane)||!station.Ready()||
                     plane.speed<info.targetRequirements.minOwnerSpeed)continue;
-                for(int i=Max(0,Native.Get<int>(station,"weaponIndex"));i<station.Weapons.Count;i++)
+                int i=NextRound(station,Max(0,Native.Get<int>(station,"weaponIndex")));
+                if(i>=0)
                 {
                     var weapon=station.Weapons[i];
-                    if(!weapon||weapon.GetAmmoLoaded()==0||!weapon.IsAttached())continue;
                     if(!(weapon is MountedMissile)||weapon.Safety||!weapon.gameObject.activeInHierarchy||
-                        weapon.attachedUnit!=plane)break;
+                        weapon.attachedUnit!=plane)continue;
                     var mount=Native.Get<WeaponMount>(weapon,"mount");
-                    if(!mount||string.IsNullOrEmpty(mount.jsonKey))break;
+                    if(!mount||string.IsNullOrEmpty(mount.jsonKey))continue;
                     string key=mount.jsonKey;
                     RoundRole role;
                     if(key.StartsWith("AAM",StringComparison.Ordinal))role=RoundRole.Intercept;
@@ -68,9 +68,8 @@ namespace AirborneCarrier
                     else if(key.StartsWith("AShM",StringComparison.Ordinal))role=RoundRole.Ship;
                     else if(key.StartsWith("AGM",StringComparison.Ordinal))role=RoundRole.Strike;
                     else if(key.StartsWith("CruiseMissile1_",StringComparison.Ordinal))role=RoundRole.Cruise;
-                    else break;
+                    else continue;
                     launchers.Add(new Battery{station=station,role=role,vertical=Vls.IsCell(weapon)});
-                    break;
                 }
             }
         }

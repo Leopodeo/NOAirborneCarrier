@@ -36,6 +36,30 @@ namespace AirborneCarrier
             return c;
         }
         internal static int DispatchSlot(Bay bay)=>bay.Busy?bay.slot:Choice(bay).seat;
+        internal static PresetSpec DispatchStores(Bay bay)=>Choice(bay).stores;
+        internal static bool SelectDispatch(Bay bay,int slot,bool reset=false)
+        {
+            if(bay==null||bay.Busy||!bay.Loaded(slot)||!bay.Gate(slot,out _))return false;
+            var choice=Choice(bay);
+            if(reset||choice.seat!=slot)choice.Select(bay,slot);
+            bay.ship.armedUntil=0;next=0;
+            return true;
+        }
+        internal static int StepDispatch(Bay bay,int step)
+        {
+            if(!bay.Busy)PickSeat(bay,step);
+            return DispatchSlot(bay);
+        }
+
+        // A single-launch edit is the same local selection used by the operations
+        // panel and the physical release switch. Nothing is paid or spawned here.
+        internal static void SetDispatch(Bay bay,int kit,PresetSpec stores)
+        {
+            var choice=Choice(bay);
+            profiles[bay.side]=kit;
+            choice.stores=stores?.Clone();
+            bay.ship.armedUntil=0;next=0;
+        }
         internal static AircraftDefinition DispatchType(Bay bay)
         {
             int i=DispatchSlot(bay);
@@ -72,8 +96,7 @@ namespace AirborneCarrier
             var choice=Choice(bay);int at=choice.seat;
             ManifestPanel.Loadout(ui.canvas.transform,DispatchType(bay),p.HQ,profiles[bay.side],choice.stores,(id,spec)=>{
                 if(!bay.ship||bay.Busy||!choice.Valid(bay)||choice.seat!=at){Message("Lift changed. Select a new flight.");return;}
-                profiles[bay.side]=id;choice.stores=spec;
-                bay.ship.armedUntil=0;next=0;
+                SetDispatch(bay,id,spec);
             });
         }
         static void Deployment(Player p,Bay bay,bool stop)
@@ -109,7 +132,7 @@ namespace AirborneCarrier
                 why=fly?fit.error:fit.Denied(p,p.HQ);
                 if(why==null&&bay.ship.AvailableFuel<15000+fit.dispatchFuel)why="Carrier fuel reserve";
                 string aircraft=captain?d.code:d.unitName;
-                title=fly?"Launch AI   /   "+aircraft:"Fly "+aircraft+"   /   "+UnitConverter.ValueReading(fit.Quote(p));
+                title=fly?"Launch AI   /   "+aircraft:"Fly "+aircraft+"   /   Stores "+UnitConverter.ValueReading(fit.Quote(p));
             }
             Action single=why==null?()=>Reserve(bay,fly?null:p,profile,custom,at):(Action)null;
             if(!captain)ui.Button(title,single,key+"-launch",Panel.accept);
