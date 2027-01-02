@@ -32,7 +32,7 @@ namespace AirborneCarrier
             float across=Vector3.Dot(delta,right);
             float yaw=0,ratio=1,inwardSpeed=0;
             bool prop=bay.type.jsonKey=="COIN";
-            bool holding=prop?ship.ManagedSpeed>108:bay.type.jsonKey=="SmallFighter1"&&ship.ManagedSpeed<115;
+            bool holding=prop?ship.ManagedSpeed>108:ship.ManagedSpeed<Wing.MinSpeed(bay.type)||ship.ManagedSpeed>Wing.MaxSpeed(bay.type);
             if(ship.turning)
             {
                 var center=ship.station.ToLocalPosition();

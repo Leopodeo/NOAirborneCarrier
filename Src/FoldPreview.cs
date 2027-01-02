@@ -70,6 +70,9 @@ namespace AirborneCarrier
                 if(Exterior(r)&&!r.GetComponentInParent<LandingGear>(true))
                     Add(hull,r,root,side);
             }
+            // Some third-party meshes only expose named levels of detail.
+            // Keep them visible when parked without copying any geometry.
+            if(hull.Count==0&&farHull.Count>0)hull.AddRange(farHull);
             // Derive the rack envelope from the actual installed surfaces.
             // The drone is only about three metres wide with panels raised.
             var envelope=default(Bounds);
@@ -107,7 +110,7 @@ namespace AirborneCarrier
         {
             if(!r.enabled||!r.gameObject.activeSelf||r.gameObject.layer==PhysicsLayers.Cockpit)return false;
             var tag=r.name.ToLowerInvariant();
-            return !tag.Contains("lod")&&!tag.Contains("interior")&&tag!="cockpit_int"&&
+            return (!tag.Contains("lod")||tag.Contains("lod0")||tag.Contains("lod_0"))&&!tag.Contains("interior")&&tag!="cockpit_int"&&
                 !tag.StartsWith("wheel")&&!tag.StartsWith("gear_")&&!tag.StartsWith("gearlight")&&
                 !tag.StartsWith("chocks")&&!tag.Contains("afterburner_flame")&&tag!="propdisc"&&
                 !tag.StartsWith("tacscreen")&&!tag.StartsWith("warninglight")&&tag!="arm"&&

@@ -6,16 +6,14 @@ using NuclearOption.SavedMission;
 namespace AirborneCarrier
 {
     // Catalogue order is shared with the deck, mission data and private link.
-    internal static class Wing
+    internal static partial class Wing
     {
-        internal static readonly string[] Types={"COIN","UCAV1","trainer","SmallFighter1"};
+        internal static string[] Types={"COIN","UCAV1","trainer","SmallFighter1"};
         internal static AircraftDefinition Type(int index)
         {
             if(index<0||index>=Types.Length||Encyclopedia.Lookup==null)return null;
             return Encyclopedia.Lookup.TryGetValue(Types[index],out var t)?t as AircraftDefinition:null;
         }
-        internal static bool Fits(AircraftDefinition d)
-            =>d&&Array.IndexOf(Types,d.jsonKey)>=0&&d.width<15&&d.length<=16&&d.height<=4.2f;
         internal static int Count(AircraftDefinition d)=>Berths.Count(d);
         internal static int ProfileCount(AircraftDefinition d)=>Presets.Count(d);
         internal static string Name(AircraftDefinition d,int profile)=>Presets.Name(d,profile);
@@ -77,6 +75,7 @@ namespace AirborneCarrier
             {
                 var spawned=Spawner.i.SpawnAircraft(pilot,type.unitPrefab,loadout.Clone(),fuel,new LiveryKey(0),
                     position.ToGlobalPosition(),pose,velocity,null,team,null,1,.67f);
+                if(spawned)Wing.GuestAudio(spawned);
                 if(spawned&&pilot)pilot.FlyOwnedAirframe(type);
                 return spawned;
             }

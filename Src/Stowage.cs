@@ -127,20 +127,18 @@ namespace AirborneCarrier
         // aircraft fits. Re-index a closed rack only, keeping every occupied
         // berth and AI return reservation. Try vacant designated berths first.
         uint fitMask=uint.MaxValue;
-        int fitRevision=-1,expandMask;
+        int fitRevision=-1;
+        readonly byte[] fits=new byte[Wing.Limit];
         internal bool CanAdd(int kind)
         {
             if(kind<0||kind>=Wing.Types.Length||capacity>=Berths.Limit)return false;
             if(fitMask!=inventory||fitRevision!=revision)
             {
-                fitMask=inventory;fitRevision=revision;expandMask=0;
-                for(int k=0;k<Wing.Types.Length;k++)
-                {
-                    if(!MakeSpace(k,out var positions,out _))continue;
-                    expandMask|=1<<k;
-                }
+                fitMask=inventory;fitRevision=revision;
+                Array.Clear(fits,0,fits.Length);
             }
-            return (expandMask&(1<<kind))!=0;
+            if(fits[kind]==0)fits[kind]=(byte)(MakeSpace(kind,out _,out _)?2:1);
+            return fits[kind]==2;
         }
         bool MakeSpace(int kind,out BerthPose[] layout,out BerthSpec[] next)
         {

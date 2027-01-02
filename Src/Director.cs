@@ -33,21 +33,33 @@ namespace AirborneCarrier
         internal bool guided,turning;
         static bool Receiving(Bay b)=>b!=null&&b.stage>=Stage.Approach;
         static bool Cricket(Bay b)=>b.type.jsonKey=="COIN";
-        static bool Vortex(Bay b)=>b.type.jsonKey=="SmallFighter1";
+        static bool Vortex(Bay b)=>Wing.MinSpeed(b.type)>98;
         static bool Human(Bay b)=>b.guest&&b.guest.Player;
-        float PickupSpeed(Bay b)=>Cricket(b)?90:Clamp(targetSpeed,123,Human(b)?147:132);
+        float PickupSpeed(Bay b)
+        {
+            if(Cricket(b))return 90;
+            float low=Wing.MinSpeed(b.type),high=Wing.MaxSpeed(b.type);
+            float margin=Min(6,(high-low)*.25f);
+            return Clamp(Clamp(targetSpeed,123,Human(b)?147:132),low+margin,high-margin);
+        }
         internal float ManagedSpeed
         {
             get
             {
                 var a=bays[0];var b=bays[1];
-                if(!Receiving(a))return Receiving(b)?PickupSpeed(b):targetSpeed;
+                if(!Receiving(a))return Receiving(b)?PickupSpeed(b):supply?.Speed(targetSpeed)??targetSpeed;
                 if(!Receiving(b))return PickupSpeed(a);
                 // Once locked to the returning lift a parked escort no longer
                 // needs flying speed. Give the other approach the whole window.
                 if(a.park&&a.stage>=Stage.Hoist)return PickupSpeed(b);
                 if(b.park&&b.stage>=Stage.Hoist)return PickupSpeed(a);
-                if(Cricket(a)==Cricket(b))return PickupSpeed(Human(b)?b:a);
+                if(Cricket(a)==Cricket(b))
+                {
+                    float low=Max(Wing.MinSpeed(a.type),Wing.MinSpeed(b.type));
+                    float high=Min(Wing.MaxSpeed(a.type),Wing.MaxSpeed(b.type));
+                    var first=Human(b)?b:a;
+                    return low+4<high?Clamp(PickupSpeed(first),low+2,high-2):PickupSpeed(first);
+                }
                 var slow=Cricket(a)?a:b;
                 var fast=slow==a?b:a;
                 if(Human(slow)!=Human(fast))return PickupSpeed(Human(slow)?slow:fast);

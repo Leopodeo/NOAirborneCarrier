@@ -127,7 +127,8 @@ namespace AirborneCarrier
             float floor=Max(140,carrier.radarAlt-440);
             bool prop=plane.definition.jsonKey=="COIN";
             float max=prop?106:plane.definition.jsonKey=="UCAV1"?184:224;
-            float min=prop?78:plane.definition.jsonKey=="SmallFighter1"?111:94;
+            float min=prop?78:plane.definition.jsonKey=="SmallFighter1"?111:Wing.MinSpeed(plane.definition);
+            if(!prop)max=Max(min,Min(max,plane.definition.aircraftParameters.maxSpeed));
             var station=Station(number,home.side);
             float height=Min(-station.y,Max(55,carrier.radarAlt-235));
             float lateral=station.x,back=-station.z;

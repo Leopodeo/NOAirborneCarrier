@@ -280,9 +280,9 @@ namespace AirborneCarrier
                         scale.progress=1-b.depth;
                         break;
                     case Stage.Service:
-                        range.text="SERVICE   "+CeilToInt(Max(0,9-b.duration))+" s";
+                        range.text="SERVICE   "+CeilToInt(Max(0,b.ServiceTime-b.duration))+" s";
                         action.text="FUEL  /  REARM";
-                        scale.progress=b.duration/9;break;
+                        scale.progress=Clamp01(b.duration/b.ServiceTime);break;
                     case Stage.Inside:
                         range.text=hold>0?"STOWING":b.fuelTransferred>0||b.ordnance>0?
                             $"+{b.fuelTransferred:F0} kg    +{b.ordnance:F0} kg STORES":"SERVICE COMPLETE";
@@ -312,6 +312,29 @@ namespace AirborneCarrier
                         hint.text="GEAR UP";scale.progress=b.depth;break;
                     default:range.text="";action.text="";hint.text="";break;
                 }
+            }
+            title.color=action.color=scale.caution?PickupDirector.yellow:PickupDirector.green;
+            scale.SetVerticesDirty();
+        }
+        internal void Delivery(SupplyLift lift,Aircraft a)
+        {
+            if(!root.activeSelf)root.SetActive(true);
+            var e=lift.Error(a,out var v);
+            title.text="AC-91    /    TOP LIFT";
+            range.text=RoundToInt(e.magnitude)+" m     "+Signed(v.z)+" m/s";
+            action.text=lift.Readout(a,e,v,out string note);
+            hint.text=note;
+            scale.fly=true;scale.showTarget=false;
+            scale.caution=lift.DonorId!=a.NetId||!lift.Available||Abs(v.z)>5&&Abs(e.z)<25;
+            scale.roll=0;scale.closure=(v.z-Clamp(-e.z*.16f,-6,32))/12;
+            scale.command=Vector2.ClampMagnitude(new Vector2(-e.x,-e.y)/Max(13,Abs(e.z)*.2f),1.04f);
+            var camera=CameraStateManager.i.mainCamera;
+            if(camera)
+            {
+                var screen=camera.WorldToScreenPoint(lift.Aim(a));
+                if(screen.z>12&&screen.x>25&&screen.x<Screen.width-25&&screen.y>25&&screen.y<Screen.height-25)
+                    scale.showTarget=RectTransformUtility.ScreenPointToLocalPointInRectangle(panel,screen,null,out scale.target)
+                        &&(Abs(scale.target.x)>138||Abs(scale.target.y)>145);
             }
             title.color=action.color=scale.caution?PickupDirector.yellow:PickupDirector.green;
             scale.SetVerticesDirty();

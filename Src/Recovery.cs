@@ -216,7 +216,7 @@ namespace AirborneCarrier
             Focus(kind);
             director=new Approach(this,crew);
             faction=carrier.NetworkHQ;
-            stage=Stage.Approach;state="INBOUND";duration=0;
+            stage=Stage.Approach;state="INBOUND";duration=strokeRate=0;
             guest=a;park=stow;flyingIn=coupled;
             message=null;fuelTransferred=ordnance=0;emergency=blocked=restart=kick=false;strength=0;sampleTime=-100;contactAt=Time.unscaledTime;contact=0;
             if(coupled)Couple();
@@ -227,14 +227,28 @@ namespace AirborneCarrier
         // at every fixed step avoids large impulses on a slow rendering frame.
         internal Vector3 Cradle=>slot<0?center-Vector3.up*(Length*Ease(depth)):Axis(slot);
         internal Vector3 Displacement=>guest?ship.transform.InverseTransformPoint(guest.transform.position)-Cradle:Vector3.zero;
-        const float TravelTime=6.7f;
+        const float TravelTime=3.55f,AnchorSpeed=15.5f;
+        internal float ServiceTime=>park?1.5f:4f;
+        float strokeRate;
         bool emergency,blocked,restart;
         internal bool kick;
         internal bool Evacuating=>stage==Stage.Depart&&emergency;
         internal bool Retracting=>stage==Stage.Depart&&blocked&&!emergency;
         Vector3 hooked,railRate;
+        Vector3 HookTarget=>Cradle+hooked*Ease(depth);
+        bool AnchorSettled=>latch&&railRate.sqrMagnitude<=.25f&&
+            (latch.connectedAnchor-HookTarget).sqrMagnitude<=.015625f;
         bool HostHasGuest=>carrier&&carrier.IsServer&&guest;
         bool Remote=>guest&&!guest.LocalSim;
+        void MoveHoist(bool lower,float dt)
+        {
+            // Depth already eases to a stop at either end of the stroke.
+            // A retraction or a wave-off can reverse it in mid-air. Brake
+            // through zero instead of instantly reversing the joint velocity.
+            strokeRate=MoveTowards(strokeRate,(lower?1f:-1f)/TravelTime,dt*.8f);
+            depth=Clamp01(depth+strokeRate*dt);
+            if(depth<=0||depth>=1)strokeRate=0;
+        }
         internal void DriveHook()
         {
             if(!latch)
@@ -244,27 +258,31 @@ namespace AirborneCarrier
             }
             if(carrier.IsServer||backupLower)
             {
-                if(stage==Stage.Hoist||Retracting)depth=MoveTowards(depth,0,Time.fixedDeltaTime/TravelTime);
-                if(stage==Stage.Depart&&open>=1&&!blocked)depth=MoveTowards(depth,1,Time.fixedDeltaTime/TravelTime);
+                if(stage==Stage.Hoist||Retracting)MoveHoist(false,Time.fixedDeltaTime);
+                else if(stage==Stage.Depart&&open>=1&&!blocked)MoveHoist(true,Time.fixedDeltaTime);
             }
-            var goal=Cradle+hooked*Ease(depth);
-            // The owner's crank already moves every physics step. A visiting
-            // client receives coarser reports. Dampen the change of speed too,
-            // so that a packet never drives the rail from rest to 6.6 m/s.
+            var goal=HookTarget;
+            // Give the diagonal transfer its extra speed only at mid-stroke.
+            // A remote owner follows coarser position samples with bounded
+            // acceleration. Its physical endpoint is acknowledged separately.
             var head=latch.connectedAnchor;
             float dt=Time.fixedDeltaTime;
-            if(carrier.IsServer)latch.connectedAnchor=Vector3.MoveTowards(head,goal,6.6f*dt);
+            if(carrier.IsServer)
+            {
+                float limit=Lerp(6.6f,AnchorSpeed,4*depth*(1-depth));
+                latch.connectedAnchor=Vector3.MoveTowards(head,goal,limit*dt);
+            }
             else
             {
-                var acceleration=Vector3.ClampMagnitude((goal-head)*81-railRate*18,14);
-                railRate=Vector3.ClampMagnitude(railRate+acceleration*dt,6.6f);
+                var acceleration=Vector3.ClampMagnitude((goal-head)*81-railRate*18,24);
+                railRate=Vector3.ClampMagnitude(railRate+acceleration*dt,AnchorSpeed);
                 latch.connectedAnchor=head+railRate*dt;
             }
         }
         void Lock()
         {
             if(!guest.LocalSim||latch)return;
-            railRate=Vector3.zero;
+            railRate=Vector3.zero;strokeRate=0;
             latch=guest.rb.gameObject.AddComponent<FixedJoint>();
             latch.enableCollision=false;
             latch.anchor=Vector3.zero;
@@ -313,6 +331,15 @@ namespace AirborneCarrier
             stage=Stage.Return;state=emergency?"WAVE OFF":"AWAY";
             emergency=false;
         }
+        bool HoistHome(float dt)
+        {
+            if(Remote)MoveHoist(false,dt);
+            if(depth>0)return false;
+            if(!Remote)return AnchorSettled;
+            if(open<1||Confirms(3))return true;
+            if(duration>13)WaveOff("Lift confirmation lost");
+            return false;
+        }
         void DockedStep(float dt)
         {
             if(!Remote&&(!latch||!emergency&&Displacement.magnitude>7))
@@ -322,17 +349,15 @@ namespace AirborneCarrier
             }
             if(stage==Stage.Hoist)
             {
-                if(Remote)depth=MoveTowards(depth,0,dt/TravelTime);
-                if(depth>.001f)return;
-                if(Remote&&open>=1&&!Confirms(3)){if(duration>13)WaveOff("Lift confirmation lost");return;}
-                open=MoveTowards(open,0,dt/2.95f);
+                if(!HoistHome(dt))return;
+                open=MoveTowards(open,0,dt/DoorTime);
                 if(open>0)return;
                 state=park?"DOCKED":"SERVICE";stage=Stage.Service;duration=0;
                 Plugin.InfoLine($"{label} / #{guest.NetId} / secured inside");
             }
             else if(stage==Stage.Service)
             {
-                if(duration<(park?3:9))return;
+                if(duration<ServiceTime)return;
                 if(park){Secure();return;}
                 Replenish();
                 servedLast=guest;serviced++;
@@ -347,7 +372,7 @@ namespace AirborneCarrier
                 // obstruction clears. Only the pilot can order another launch.
                 if(!emergency&&!blocked&&(caution!=null||!Clear(guest)))
                 {
-                    blocked=true;
+                    blocked=true;duration=0;
                     message=caution??"Airspace below occupied";
                     state="RETRACT";
                     restart=guest.Ignition;
@@ -356,17 +381,16 @@ namespace AirborneCarrier
                 }
                 if(Retracting)
                 {
-                    if(Remote)depth=MoveTowards(depth,0,dt/TravelTime);
-                    if(depth>.001f)return;
-                    open=MoveTowards(open,0,dt/2.95f);
+                    if(!HoistHome(dt))return;
+                    open=MoveTowards(open,0,dt/DoorTime);
                     if(open<=0){stage=Stage.Inside;state="READY";blocked=false;duration=0;}
                     return;
                 }
                 if(!emergency)message=null;
-                open=MoveTowards(open,1,dt/2.95f);
+                open=MoveTowards(open,1,dt/DoorTime);
                 if(open<1)return;
-                if(Remote)depth=MoveTowards(depth,1,dt/TravelTime);
-                if(depth>=1&&(Remote?Confirms(4)||duration>16:Displacement.magnitude<1.6f||duration>14))ReleaseGuest();
+                if(Remote)MoveHoist(true,dt);
+                if(depth>=1&&(Remote?Confirms(4)||duration>16:AnchorSettled&&Displacement.magnitude<1.6f||duration>14))ReleaseGuest();
             }
         }
         internal void RecoverStep(float dt)
@@ -397,12 +421,12 @@ namespace AirborneCarrier
                     if(!flyingIn&&duration>2&&(range>3000||Error.z>80||guest.gearDeployed&&range>500||
                        Vector3.Dot(guest.transform.forward,ship.transform.forward)<.45f))
                     {WaveOff("Clear of approach");break;}
-                    if(range>900&&depth>0){depth=MoveTowards(depth,0,dt/3.3f);state="INBOUND";break;}
+                    if(range>900&&depth>0){depth=MoveTowards(depth,0,dt/EmptyTravel);state="INBOUND";break;}
                     if(range>900&&open<=0){state="INBOUND";break;}
-                    open=MoveTowards(open,range<900?1:0,dt/2.95f);
-                    index=MoveTowards(index,open>=.1f?1:0,dt/(1.45f+Abs(Offset(slot))*.095f));
-                    if(open>=1&&index>=1)depth=MoveTowards(depth,1,dt/4.55f);
-                    else depth=MoveTowards(depth,0,dt/3.3f);
+                    open=MoveTowards(open,range<900?1:0,dt/DoorTime);
+                    index=MoveTowards(index,open>=.1f?1:0,dt/IndexTime());
+                    if(open>=1&&index>=1)depth=MoveTowards(depth,1,dt/EmptyTravel);
+                    else depth=MoveTowards(depth,0,dt/EmptyTravel);
                     state=depth>=1?"READY":"EXTENDING";
                     message=caution;
                     if(caution!=null||depth<1||guest.gearDeployed||guest.gearState!=LandingGear.GearState.LockedRetracted)break;

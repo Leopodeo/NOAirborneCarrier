@@ -31,8 +31,8 @@ namespace AirborneCarrier
             // Only the owner runs the native wind cache update.
             var wind=plane.LocalSim||!LevelInfo.i?plane.GetWindVelocity():LevelInfo.i.GetWind(plane.transform.position.ToGlobalPosition());
             float speed=(plane.rb.linearVelocity-wind).magnitude;
-            if(speed<(d&&d.jsonKey=="SmallFighter1"?115:d&&d.jsonKey=="COIN"?80:94))return "Increase airspeed";
-            if(speed>(d&&d.jsonKey=="COIN"?166:184))return "Reduce airspeed";
+            if(speed<Wing.MinSpeed(d))return "Increase airspeed";
+            if(speed>Wing.MaxSpeed(d))return "Reduce airspeed";
             if(Abs(Pitch)>11||Abs(Bank)>22||plane.rb.angularVelocity.magnitude>.112f)return "Steady the aircraft";
             if(Abs(plane.rb.linearVelocity.y)>25)return "Reduce vertical speed";
             if(!Powered)return "Deck power lost";
@@ -42,6 +42,7 @@ namespace AirborneCarrier
         {
             if(!plane.networked||!plane.NetworkHQ||GameManager.gameState==GameState.Editor||GameManager.gameState==GameState.Encyclopedia)return;
             Fleet.Add(this);
+            supply=new SupplyLift(this);
             for(int i=0;i<2;i++)bays[i]=new Bay(this,i);
             if(!EditorIntegration.Restore(this))Embark(Plugin.Port.Value,Plugin.Starboard.Value);
         }
@@ -58,6 +59,7 @@ namespace AirborneCarrier
         internal void ShipUpdate()
         {
             if(!bound||bays[0]==null||!plane)return;
+            supply?.Tick();
             CheckLink();
             foreach(var b in bays){b.Tick();b.DrawAircraft();b.AudioStep();}
         }
@@ -69,7 +71,7 @@ namespace AirborneCarrier
             if(!plane.LocalSim||plane.disabled)return;
             var supply=plane.GetPowerSupply();
             if(!supply)return;
-            float load=2.7f;
+            float load=2.7f+(this.supply?.Moving==true?18:0);
             foreach(var b in bays)
             {
                 if(b.stage==Stage.Stowed)continue;
@@ -90,6 +92,18 @@ namespace AirborneCarrier
     internal sealed partial class Bay
     {
         internal const float Length=21.5f;
+        // Powered strokes in game seconds. The empty head runs faster than
+        // a loaded launch tray. An attached rigidbody uses the gentler winch
+        // profile in Recovery, including on an aborted departure.
+        const float DoorTime=1.25f,EmptyTravel=1.55f,LaunchTravel=2.2f;
+        float IndexTime()
+        {
+            // Only the distance from the stored rail to its reachable hatch
+            // position counts. Allow a short lock cycle even if already aligned.
+            float distance=Abs(Offset(slot));
+            if(Gate(slot,out var target))distance=Abs(target.z-Offset(slot));
+            return .48f+.31f*Sqrt(distance);
+        }
         internal readonly int side;
         internal readonly Palisade ship;
         internal readonly Vector3 center;
@@ -255,8 +269,8 @@ namespace AirborneCarrier
             switch(stage)
             {
                 case Stage.Traverse:
-                    open=MoveTowards(open,1,dt/2.95f);
-                    index=MoveTowards(index,1,dt/(1.45f+Abs(Offset(slot))*.095f));
+                    open=MoveTowards(open,1,dt/DoorTime);
+                    index=MoveTowards(index,1,dt/IndexTime());
                     if(open>=1&&index>=1){stage=Stage.Lower;state="LOWERING";}
                     break;
                 case Stage.Lower:case Stage.Hold:
@@ -269,7 +283,7 @@ namespace AirborneCarrier
                         break;
                     }
                     stage=Stage.Lower;state="LOWERING";message=null;
-                    depth=MoveTowards(depth,1,dt/4.55f);
+                    depth=MoveTowards(depth,1,dt/LaunchTravel);
                     if(depth>=1)
                     {
                         try{Launch();}
@@ -277,24 +291,24 @@ namespace AirborneCarrier
                     }
                     break;
                 case Stage.Return:
-                    depth=MoveTowards(depth,0,dt/3.3f);
+                    depth=MoveTowards(depth,0,dt/(Loaded(slot)?LaunchTravel:EmptyTravel));
                     if(depth<=0){stage=Stage.Seal;state=Deploying||followUp?"RESETTING":"SECURING";}
                     break;
                 case Stage.Seal:
-                    index=MoveTowards(index,0,dt/(1.3f+Abs(Offset(slot))*.072f));
+                    index=MoveTowards(index,0,dt/IndexTime());
                     if(Deploying||followUp)
                     {
                         if(index<=0)PickupHome();
                         break;
                     }
-                    open=MoveTowards(open,0,dt/2.8f);
+                    open=MoveTowards(open,0,dt/DoorTime);
                     if(index<=0&&open<=0)PickupHome();
                     break;
                 case Stage.Standby:
                     if(duration>dt){duration-=dt;return;}
                     dt-=duration;duration=0;
                     state="CLOSING";
-                    open=MoveTowards(open,0,dt/2.8f);
+                    open=MoveTowards(open,0,dt/DoorTime);
                     if(open<=0){stage=Stage.Stowed;state=stock>0?"STOWED":"EMPTY";}
                     break;
             }

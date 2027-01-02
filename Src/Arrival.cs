@@ -186,6 +186,7 @@ namespace AirborneCarrier
                     GameplayUI.i.GameMessage($"Return in {seconds} s   Join behind and below, gear up   {Plugin.Assist.Value} for assist");
                 }
             }
+            if(SupplyCargo.IsDonor(plane)){lane=null;return;}
             bool approach=false;
             var old=lane;
             lane=Assigned(a)??Find(a,out approach);
@@ -201,6 +202,12 @@ namespace AirborneCarrier
         }
         internal static void Draw()
         {
+            if(plane&&Playing&&plane.rb&&CameraStateManager.i&&CameraStateManager.i.followingUnit==plane&&
+               SupplyLift.Nearby(plane) is SupplyLift lift)
+            {
+                if(cue==null||!cue.Exists)cue=new ApproachCue();
+                cue.Delivery(lift,plane);return;
+            }
             if(lane==null||!plane||!lane.ship||!lane.carrier||!lane.carrier.rb||!Playing||
                !CameraStateManager.i||CameraStateManager.i.followingUnit!=plane||
                (!assigned&&lane.guest&&lane.guest!=plane&&lane.stage>=Stage.Hoist))

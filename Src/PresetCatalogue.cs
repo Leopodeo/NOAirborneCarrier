@@ -31,7 +31,7 @@ namespace AirborneCarrier
                 // names, station order and fuel settings ahead of added roles.
                 foreach(var p in ap.StandardLoadouts??Array.Empty<StandardLoadout>())
                 {
-                    if(p==null||p.disabled||p.loadout==null||p.loadout.mounts.Count!=points.Length||
+                    if(rows.Count>=Custom||p==null||p.disabled||p.loadout?.mounts==null||p.loadout.mounts.Count!=points.Length||
                         p.loadout.mounts.Any(m=>m.WeaponMount&&!Conventional(m.WeaponMount)))continue;
                     var spec=FromLoadout(d,p.loadout,p.FuelRatio);
                     // In 0.35.4 the Cricket's AGM Light recipe asks for double
@@ -133,7 +133,7 @@ namespace AirborneCarrier
                         Vortex("PAB-250LR",85,"bomb_250_glide_internalx2","bomb_glide1_double_inernal","bomb_250_glide_double","bomb_250_glide_single");
                         Vortex("GBM-500LR",85,"AAM4_single_internal","AAM3_single_internal","bomb_500_glide_single","bomb_500_glide_single");
                         break;
-                    default:return;
+                    default:if(d==Plugin.Type)return;break;
                 }
                 Add("Ferry",100,Enumerable.Repeat(Empty,points.Length).ToArray());
             }

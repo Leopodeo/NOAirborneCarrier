@@ -142,7 +142,7 @@ namespace AirborneCarrier
             var slots=new string[points.Length];
             for(int i=0;i<slots.Length;i++)
             {
-                var m=loadout!=null&&i<loadout.mounts.Count?loadout.mounts[i].WeaponMount:null;
+                var m=loadout?.mounts!=null&&i<loadout.mounts.Count?loadout.mounts[i].WeaponMount:null;
                 slots[i]=Conventional(m)&&WeaponChecker.MountAllowedHardpoint(m,points[i])?m.jsonKey:"";
             }
             return new PresetSpec{aircraft=d.jsonKey,fuel=Mathf.Clamp(Mathf.RoundToInt(ratio*100),MinFuel,MaxFuel),mounts=slots};
@@ -164,7 +164,7 @@ namespace AirborneCarrier
 
         static bool Shape(AircraftDefinition d,PresetSpec spec,int count)
             =>d&&spec!=null&&spec.aircraft==d.jsonKey&&spec.fuel>=MinFuel&&spec.fuel<=MaxFuel&&
-              count>0&&count<=Loadout.MAX_MOUNTS&&spec.mounts?.Length==count;
+              count>=0&&count<=Loadout.MAX_MOUNTS&&spec.mounts?.Length==count;
 
         // Mirrored manifests are refreshed many times a second. Inspect the
         // small key array directly here, then VetWeapon on the launch copy.

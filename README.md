@@ -1,6 +1,6 @@
 # AC-91 Palisade
 
-**[Download the 1.4.1 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.4.1/NOAirborneCarrier-1.4.1.zip)** · [Changelog](CHANGELOG.md) · [Pilot guide](#first-flight) · [More carriers to come](#more-carriers-to-come) · [Build from source](#build-from-source) · [Report a bug](https://github.com/Leopodeo/NOAirborneCarrier/issues/new)
+**[Download the 1.5.1 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.5.1/NOAirborneCarrier-1.5.1.zip)** · [Changelog](CHANGELOG.md) · [Pilot guide](#first-flight) · [More carriers to come](#more-carriers-to-come) · [Build from source](#build-from-source) · [Report a bug](https://github.com/Leopodeo/NOAirborneCarrier/issues/new)
 
 ![AC-91 Palisade on patrol above the clouds](Gallery/patrol.png)
 
@@ -8,11 +8,11 @@ The **AC-91 Palisade** is the first aircraft in the Flying Carrier Mod for Nucle
 
 ## Quick install
 
-Use Nuclear Option 0.35.4 on Windows with BepInEx 5.4.23.4. Close the game, extract **NOAirborneCarrier-1.4.1.zip** and merge its BepInEx folder into the game directory. Choose the named mod ZIP under [Releases](https://github.com/Leopodeo/NOAirborneCarrier/releases). GitHub’s automatic source archives lack the flight assets.
+Use Nuclear Option 0.35.4 on Windows with BepInEx 5.4.23.4. Close the game, extract **NOAirborneCarrier-1.5.1.zip** and merge its BepInEx folder into the game directory. Choose the named mod ZIP under [Releases](https://github.com/Leopodeo/NOAirborneCarrier/releases). GitHub’s automatic source archives lack the flight assets.
 
-**Changes since 1.3.0** · The Palisade has an armored center section, 64 vertical launch cells, automatic missile defence and an AI crew that launches and recovers its own escorts. Fly from 27 fixed fields across Heartland, Ignus Archipelago and Inverno Highlands.
+**New in 1.5.1** · The Palisade carries up to 88 missiles. Watch the five-round VLS drums cycle, send aircraft out faster from both hangars, and bring fuel or ammunition aboard through a new top lift. Save a whole air wing and fly with compatible modded aircraft.
 
-[Read the full changelog since 1.3.0](CHANGELOG.md) · [Find a departure field](#starting-from-an-airfield) · [Weapons and AI](#weapons-and-autonomous-flight)
+[Changes since 1.4.1](CHANGELOG.md) · [Watch the launcher cycle](https://github.com/Leopodeo/NOAirborneCarrier/blob/v1.5.1/Gallery/revolver-vls.mp4) · [Airborne resupply](#deliver-supplies-in-flight) · [Departure fields](#starting-from-an-airfield)
 
 | Vertical launch | Defensive laser | 30 mm C-RAM |
 | --- | --- | --- |
@@ -38,6 +38,12 @@ Approach from behind and below with gear up. Fly the HUD cues or use approach as
 
 ![Fighter clearing the open bay](Gallery/release.png)
 
+### Resupply from above
+
+A Tarantula or Ibis can deliver supplies while the lower hangars remain available for launch and recovery. [Follow the approach guide](#deliver-supplies-in-flight) to make the transfer.
+
+![Cargo platform receiving a delivery above the wing](Gallery/cargo-transfer.png)
+
 ## More carriers to come
 
 Palisade is the only playable carrier in this release. Three more are planned. These concept paintings show the different ways each design could carry aircraft. Dimensions and details may change.
@@ -53,7 +59,7 @@ Palisade is the only playable carrier in this release. Three more are planned. T
 
 The C# plugin source is in [Src](Src). Build with PowerShell 7.6 and a local Windows installation of Nuclear Option 0.35.4 with BepInEx 5.4.23.4. The build references the game and loader assemblies in that installation.
 
-1. Clone this repo and download the matching 1.4.1 playtest ZIP. Extract it to a separate directory.
+1. Clone this repo and download the matching 1.5.1 playtest ZIP. Extract it to a separate directory.
 2. Copy the six files named Palisade.* from the extracted BepInEx/plugins/NOAirborneCarrier directory into Art. Keep the existing files in Art. The large textures and flight geometry ship with the release.
 3. From the repository root, run the following commands. Adjust the Steam path to match your installation.
 
@@ -107,10 +113,20 @@ The armored keel and command section can absorb repeated hits. Loss of either on
 1. **Join from behind and below.** Use a friendly carrier with a free berth for your aircraft type. Line up with its flight path, retract your landing gear and aim roughly 45 m below the lift at 300 m astern. The guidance display appears automatically. A clear inbound lane opens its doors and pays out the pickup head. After a new launch, give the lift 32 seconds to clear before rejoining.
 2. **Fly the diamond toward the center.** Follow the direction and distance cues. The signed speed is closure along the carrier's track. A positive value means you are gaining. Reduce closure to single digits as you approach, match the carrier's bank and stay just under the pickup. You can hand-fly the whole approach. **Insert** couples the approach assist. Press it again to wave off.
 3. **Let the winch catch you.** The pickup works with gear up and a clear flight path. Once it catches, the winch matches attitude, the latch closes and the rail lifts your aircraft 21.5 m. The doors close and the engines are secured. The pilot and aircraft stay together.
-4. **Wait for service.** After roughly nine seconds the carrier replenishes fuel to the sortie setting and rearms eligible stores. Fuel leaks, low carrier fuel, the remaining magazine and your allocation can limit service. The carrier keeps 15 tonnes of reserve fuel. It supplies conventional stores and countermeasures. A partial service warning identifies the limiting resource.
+4. **Wait for service.** After roughly four seconds the carrier replenishes fuel to the sortie setting and rearms eligible stores. Fuel leaks, low carrier fuel, the remaining magazine and your allocation can limit service. The carrier keeps 15 tonnes of reserve fuel. It supplies conventional stores and countermeasures. A partial service warning identifies the limiting resource.
 5. **Leave when ready.** Wait inside as long as needed. Press your normal **Gear** control (shown as **G** on the test setup) to redeploy. The doors open and the lift lowers the same aircraft, restarts the engines and releases it clear of the belly. **Insert** also works. To finish the sortie, **hold Eject for 1.35 seconds** at the ready cue. The display reads your current bindings, including modifiers such as **Ctrl+Shift+E**. The aircraft stays aboard and you return to the game's spawn map. In free flight, Eject has its normal meaning. If a departing lift encounters traffic or unsafe flight conditions, it retracts, reseals and waits for a new launch command. A hangar failure while docked triggers emergency lowering.
 
 The two lifts can work simultaneously. The carrier needs a stable attitude, working deck power, intact shutters, gear up and at least 260 m of ground clearance. On a guided carrier, order the port and starboard escorts home independently, including while orbiting. Select **Recover AI** for each bay or use the lower BAY switch on each selected side. The director manages airspeed. Aircraft with different speed limits may take the hook at different times.
+
+## Deliver supplies in flight
+
+Load a **VL-49 Tarantula** or **UH-90 Ibis** with munitions or fuel using Custom Cargo. Put supplies nearest the ramp so they can be unloaded first. A compatible slung container can also be delivered. A connected sling takes priority over internal cargo.
+
+1. Approach a friendly AC-91 from behind and **above**. Keep the same heading and match the bank. The top lift has its own guidance display. The two lower bays remain available.
+2. Follow the diamond. For internal cargo, fly with the centre of your aircraft about **13 m above the platform**. For a sling, hold the container itself **4.5 m above the platform**. The carrier needs deck power, an intact keel, gear up, and at least 260 m of ground clearance.
+3. Match speed and hold steady for **1.5 seconds**. The transfer is automatic. Climb clear once the display confirms delivery. Moving away before the hold completes cancels the handoff.
+
+Fuel goes to healthy tanks. Munitions fill up to 24 tonnes of service stores first, then eligible missile rails within the pilot's allocation. A partially used package is consumed whole. Unopened packages stay aboard. The lift takes cargo only. The transport remains airborne.
 
 ## Launch one escort or the whole bay
 
@@ -140,7 +156,9 @@ Look at the part of the panel you want to use, then **hold either Alt key**. The
 
 ## Weapons and autonomous flight
 
-The **Airborne command** fit carries an AESA radar and 72 missiles. Its four 16-cell vertical launch banks hold 32 AAM-36 Scimitars, 16 ARAD-116 anti-radar missiles and 16 AGM-68s. The wing rails carry four IRM-S2s and four MMR-S3s. Use **Standoff strike** for 32 cruise missiles plus 32 other surface-attack rounds, **Maritime strike** for ships, or **Fleet air defence** to cover the wing. Edit the banks individually or use **Link banks** for paired edits. Older custom fits may start with empty banks.
+Each of the four upper banks holds four five-round drums. After a launch the hatch closes, the drum drops into its housing, turns 72° and locks back into place. The same drum can fire again after 3.8 seconds. A rapid salvo uses the other drums in turn, spacing launches in each bank at least 0.85 seconds apart. Other banks can fire independently. The ammo counter deducts a round as soon as the shot is queued. A turn brings up a loaded chamber. Replacing spent missiles requires resupply.
+
+The **Airborne command** fit carries an AESA radar and 88 missiles. Its four 20-cell vertical launch banks hold 40 AAM-36 Scimitars, 20 ARAD-116 anti-radar missiles and 20 AGM-68s. The wing rails carry four IRM-S2s and four MMR-S3s. Use **Standoff strike** for 40 cruise missiles plus 40 other surface-attack rounds, **Maritime strike** for ships, or **Fleet air defence** to cover the wing. Edit the banks individually or use **Link banks** for paired edits. Older custom fits may start with empty banks.
 
 Two laser heads share one beam and the aircraft's electrical supply. Four 30 mm C-RAM mounts have 1,500 rounds each for the sortie. Both systems automatically defend the carrier against incoming missiles with the gear up. They need a track and a clear firing arc. Heat, electrical reserves, damage and ammunition limit protection.
 
@@ -167,6 +185,14 @@ The carts slide lengthwise to reach the central hatch. An aircraft far down a pa
 
 **Try a mixed bay.** Clear one side. Add two FS-20 fighters, then one Q-4D. Select the Q-4D and press **Fill**. The planner parks the fighters nose to tail on one side so that **18 drones and two fighters** can share the bay. To leave a place for a visitor, select a position and choose **Keep empty**. The access hint tells you whether a nearer aircraft has to launch first.
 
+### Named presets
+
+Use **Kit presets** on a selected aircraft, **AC-91 presets** for the carrier, or **Wing presets** to save both bays together. A wing can include the carrier fit as well as aircraft, fuel, stores and reserved berths. Enter a name, choose **Save current**, then use **Load** and **Apply** to commit a draft. The compact fit selector calls its library **My presets**. Each installation keeps its library in `BepInEx/config/NOAirborneCarrier/Presets.json`.
+
+### Modded aircraft
+
+**More aircraft** appears next to the standard four types when compatible third-party aircraft are registered in the game. Install the aircraft mod and its dependencies separately. The Palisade reads the aircraft's own standard loadouts, fuel and hardpoints. Normal mission restrictions still apply. Modded guests use individual full-width positions, with capacity based on length. The current limits are 14.6 m of span, 34.17 m of length, 6.5 m of listed height and 16 station groups. The game must provide a valid aircraft prefab and a speed range that overlaps the carrier's launch envelope. No folding joints or reduced-scale models are imposed on their airframes.
+
 ## Optional setup
 
 The first launch writes `BepInEx/config/no.airbornecarrier.palisade.cfg`. Close the game before editing it. Set `Port` and `Starboard` independently. Both default to 0. A default AI patrol called from the map leaves a starboard berth open for arrivals. The custom hangar plan overrides that reservation. Set `PatrolServiceCradle = false` for a completely full patrol.
@@ -179,6 +205,7 @@ On a machine with limited graphics memory, set `MaximumTextureSize = 2048` or `1
 | 1 | Q-4D Hammerhead | 4 rows of 6 | 48 |
 | 2 | T/A-30 Compass | 4 in one row | 8 |
 | 3 | FS-20 Vortex | 2 rows of 4 | 16 |
+
 
 ## Sound
 
@@ -206,4 +233,4 @@ The target is **Nuclear Option 0.35.4** with **BepInEx 5.4.23.4** installed. Clo
 
 Keep the plugin DLL and the six Palisade assets together in `BepInEx/plugins/NOAirborneCarrier`. The plugin loads its original artwork and uses equipment and controllers from the installed game. The installer verifies the payload and backs up files it replaces. To remove the mod, close the game and move its plugin folder outside BepInEx. Keep a separate copy of missions that contain this aircraft.
 
-**Singleplayer is the main target.** Private multiplayer is experimental and disabled by default. Version 1.4.1 uses private deck protocol 7. Update the host and all clients together. The new weapon, escort and patrol systems still need multiplayer testing. On earlier builds, two instances on one PC verified a visiting pilot and a carrier captain on different clients, plus stowage, emergency lowering and a return with 85 ms of simulated latency and 0.5% packet loss. Separate PCs, live internet play and reconnecting mid-sortie remain unverified. Only enable `PrivateDeckLink` in a private game where the host and every participant use the same build and compatible mod lists. Keep the mod out of public and unmodded sessions.
+**Singleplayer is the main target.** Private multiplayer is experimental and disabled by default. Version 1.5.1 uses private deck protocol 8. Both sides need matching guest aircraft and station catalogues. Update the host and all clients together. The new weapon, escort and patrol systems still need multiplayer testing. On earlier builds, two instances on one PC verified a visiting pilot and a carrier captain on different clients, plus stowage, emergency lowering and a return with 85 ms of simulated latency and 0.5% packet loss. Separate PCs, live internet play and reconnecting mid-sortie remain unverified. Only enable `PrivateDeckLink` in a private game where the host and every participant use the same build and compatible mod lists. Keep the mod out of public and unmodded sessions.

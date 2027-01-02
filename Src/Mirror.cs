@@ -12,19 +12,30 @@ namespace AirborneCarrier
         static DeckReply waiting;
         static Aircraft leaving;
         static float waitUntil;
+        static void RefuseLink(string reason)
+        {
+            connected=false;accepted=default;connectAt=Time.unscaledTime+20;
+            pending.Clear();waiting=default;leaving=null;
+            if(status!=reason)Operations.Message(reason);
+            status=reason;
+        }
         static void Reply(INetworkPlayer sender,DeckReply m)
         {
             if(!Client||!Allowed||!pending.TryGetValue(m.sequence,out var r)||r.order!=m.order)return;
             pending.Remove(m.sequence);
             if(m.version!=Protocol.Version)
             {
-                connected=false;connectAt=Time.unscaledTime+20;
-                if(status==null)Operations.Message("Requires the same Palisade version");
-                status="Requires the same Palisade version";return;
+                RefuseLink("Requires the same Palisade version");return;
+            }
+            if(m.denial==Protocol.CatalogueError||!Protocol.Matches(r.catalogue)||
+                m.order==Order.Connect&&m.denial==null&&m.catalogue!=r.catalogue)
+            {
+                RefuseLink(Protocol.CatalogueError);return;
             }
             lastAck=Time.unscaledTime;
             if(!string.IsNullOrEmpty(m.denial))
             {
+                if(m.order==Order.Connect){RefuseLink(m.denial);return;}
                 if(m.order==Order.Secure)leaving=null;
                 bool guest=m.order==Order.Recover||m.order==Order.HandFly||m.order==Order.Redeploy;
                 // The caller can have changed aircraft since sending the order.
@@ -48,7 +59,7 @@ namespace AirborneCarrier
                 }
                 leaving=null;return;
             }
-            if(m.order==Order.Connect){connected=true;status=null;return;}
+            if(m.order==Order.Connect){accepted=m.catalogue;connected=true;status=null;return;}
             if(m.order==Order.Patrol||m.order==Order.Seat||m.order==Order.Fly)
             {
                 waiting=m;waitUntil=Time.unscaledTime+12;
@@ -89,6 +100,7 @@ namespace AirborneCarrier
         static void Snapshot(INetworkPlayer sender,DeckFrame m)
         {
             if(!Client||!Allowed||!connected||!Operations.Local(out var player))return;
+            if(m.catalogue!=accepted||!Protocol.Matches(m.catalogue)){RefuseLink(Protocol.CatalogueError);return;}
             var ship=Palisade.Fleet.FirstOrDefault(x=>x&&x.plane&&x.plane.NetworkHQ==player.HQ&&x.plane.NetId==m.unit);
             if(!ship||ship.plane.IsServer||ship.bays[0]==null)return;
             lastAck=Time.unscaledTime;
@@ -135,6 +147,7 @@ namespace AirborneCarrier
         }
         internal static void Apply(Palisade ship,DeckFrame m)
         {
+            if(!Protocol.Matches(m.catalogue))return;
             if(ship.linked&&unchecked((int)(m.tick-ship.frame))<=0)return;
             if(!(m.ammo>=0&&m.ammo<=24000&&m.available>=0&&m.available<=500000)||
                 !Prepare(m.left,ship.bays[0],out bool portChanged,out var portFlight)||
@@ -151,6 +164,7 @@ namespace AirborneCarrier
             ship.patrolMode=(PatrolMode)m.patrolMode;
             CramBattery.Display(ship,m.guns);
             LaserBattery.Mirror(ship,m.laserTarget,m.laserMode);
+            ship.supply?.Receive(m.donor,m.supply);
             if(!ship.plane.LocalSim)
             {
                 ship.ownerPower=(m.flag&128)==0;ship.SetGenerators((m.flag>>3)&15);
@@ -172,6 +186,7 @@ namespace AirborneCarrier
         {
             if(!linked)return;
             linked=false;
+            if(plane)supply?.Receive(0,0);
             foreach(var b in bays)b?.DropRemotePilot();
         }
         internal void CheckLink()
@@ -218,15 +233,15 @@ namespace AirborneCarrier
                 duration+=dt;
                 if(guest&&guest.LocalSim&&!guest.disabled&&latch)
                 {
-                    open=MoveTowards(open,1,dt/2.95f);
-                    if(depth<1&&duration<14)return;
+                    open=MoveTowards(open,1,dt/DoorTime);
+                    if((depth<1||!AnchorSettled)&&duration<14)return;
                     if(!guest.Ignition&&guest.Identity.HasAuthority)guest.CmdToggleIgnition();
                     ReleaseGuest();
                 }
                 else{Unhook(false);stage=Stage.Return;}
             }
-            depth=MoveTowards(depth,0,dt/3.3f);
-            if(depth<=0)open=MoveTowards(open,0,dt/2.8f);
+            depth=MoveTowards(depth,0,dt/EmptyTravel);
+            if(depth<=0)open=MoveTowards(open,0,dt/DoorTime);
             if(open<=0)
             {
                 index=0;slot=-1;stage=Stage.Stowed;

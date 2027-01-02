@@ -83,17 +83,43 @@ namespace AirborneCarrier
         }
         static void AddRow()
         {
-            Label(20,257,185,40,side==0?"ADD TO PORT":"ADD TO STBD",faint,17);
-            for(int i=0;i<Wing.Types.Length;i++)
+            bool more=Wing.Types.Length>4;
+            Label(20,257,more?145:185,40,side==0?"ADD TO PORT":"ADD TO STBD",faint,17);
+            int pitch=more?186:220;
+            for(int i=0;i<Min(4,Wing.Types.Length);i++)
             {
                 int kind=i;var def=Wing.Type(kind);
                 var entry=new BerthSpec{kind=kind};
                 bool allowed=Wing.Fits(def)&&(!faction||Wing.Permitted(def,faction));
                 bool fits=allowed&&Room(side,entry);
                 string name=def?def.unitName:Wing.Types[kind];
-                Key(205+220*i,257,214,40,(fits?"+  ":"")+name,"add-"+i,
+                Key((more?167:205)+pitch*i,257,pitch-6,40,(fits?"+  ":"")+name,"add-"+i,
                     fits?(Action)(()=>Append(entry)):null,dim,16);
             }
+            if(more)Key(911,257,168,40,"MORE AIRCRAFT","aircraft",()=>Choose(-3),lit,16);
+        }
+        static void AircraftPicker()
+        {
+            const int per=22;
+            int offset=listPage*per+4,total=Wing.Types.Length;
+            int count=Clamp(total-offset,0,per),end=Max(239,92+((count+1)/2)*51);
+            sheet.sizeDelta=new Vector2(W,end+73);
+            sheet.localScale=Vector3.one;
+            Node(0,0,W,3,null,text,lit);
+            Label(19,13,1059,34,side==0?"MORE AIRCRAFT    /    PORT":"MORE AIRCRAFT    /    STARBOARD",hot,22);
+            Label(20,47,1059,32,"Select an aircraft to add one to the selected bay.",faint,16);
+            for(int i=0;i<count;i++)
+            {
+                int kind=offset+i;
+                var def=Wing.Type(kind);
+                var entry=new BerthSpec{kind=kind};
+                string why=!Wing.Fits(def)?"Unavailable":faction&&!Wing.Permitted(def,faction)?"Restricted":
+                    !Room(side,entry)?"No space":null;
+                string name=def?def.unitName:Wing.Types[kind];
+                Key(i%2==0?21:558,88+i/2*51,521,45,why==null?"+   "+name:name+"    /    "+why,
+                    "add-"+kind,why==null?(Action)(()=>{Append(entry);list=-2;}):null,alt,17);
+            }
+            PickerFooter(end,total-4,count,per);
         }
         static void Remove()
         {
@@ -162,8 +188,9 @@ namespace AirborneCarrier
             Key(666,y,42,36,"+","fuel-next",spec.fuel<Presets.MaxFuel?(Action)(()=>Fuel(spec,5)):null);
             bool pairs=false;
             for(int i=0;i<spec.mounts.Length;i++)if(Presets.Mate(def,i)>=0){pairs=true;break;}
-            if(pairs)Key(741,y,338,36,link?"LINK PYLON EDITS    ON":"LINK PYLON EDITS    OFF","symmetry",()=>link=!link,link?lit:dim,16);
-            else Label(728,y,351,36,"Choose a station to see all stores",faint,16,true);
+            if(pairs)Key(721,y,compact?358:202,36,link?"LINK PYLON EDITS    ON":"LINK PYLON EDITS    OFF","symmetry",()=>link=!link,link?lit:dim,16);
+            else Label(721,y,compact?358:202,36,spec.mounts.Length==0?"No weapon stations":"Select a station",faint,16,true);
+            if(!compact)Key(928,y,151,36,"KIT PRESETS","kit-presets",()=>OpenLibrary(Scope.Kit));
             bool carrier=def==Plugin.Type&&spec.mounts.Length==CarrierKits.Stations;
             if(carrier)
             {
@@ -244,6 +271,11 @@ namespace AirborneCarrier
                 key.caption.offsetMin=new Vector2(13,0);key.caption.offsetMax=new Vector2(-190,0);
                 Label(x+333,y,177,45,detail,kit?.error==null?text:gold,15,true);
             }
+            PickerFooter(end,total,count,per);
+        }
+        static void PickerFooter(int end,int total,int count,int per)
+        {
+            int offset=listPage*per;
             Rule(end);
             if(total>per)
             {

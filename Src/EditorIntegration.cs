@@ -123,7 +123,10 @@ namespace AirborneCarrier
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null);
             try
             {
-                ManifestPanel.Open(source.transform,Read(aircraft),value=>Finish(token,value),()=>Finish(token,null));
+                var plan=Manifest.Decode(Read(aircraft))??Manifest.Standard(Plugin.Port.Value,Plugin.Starboard.Value);
+                var equipment=PresetSelectors.Read(((Aircraft)aircraft.Unit).loadout,aircraft.fuel);
+                ManifestPanel.OpenPlan(source.transform,plan,null,equipment,
+                    (value,fit)=>Finish(token,value,fit),()=>Finish(token,null));
             }
             catch
             {
@@ -132,7 +135,7 @@ namespace AirborneCarrier
             }
         }
 
-        static void Finish(object token,string value)
+        static void Finish(object token,string value,PresetSpec equipment=null)
         {
             // A stale event from an old panel must never modify the new selection.
             if(token!=session)return;
@@ -140,10 +143,28 @@ namespace AirborneCarrier
             if(!Current())return;
             if(!string.IsNullOrEmpty(value)&&value.Length<=Limit&&Manifest.Decode(value)!=null)
             {
-                Store(aircraft,value);
-                Refresh();
+                if(equipment==null||ApplyKit(equipment))
+                {
+                    Store(aircraft,value);
+                    Refresh();
+                }
+                else label.text="Kit unavailable. Hangar unchanged.";
             }
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(Entry.gameObject);
+        }
+
+        static bool ApplyKit(PresetSpec equipment)
+        {
+            var kit=new Sortie(Plugin.Type,null,Presets.Custom,equipment);
+            var fuel=Native.Get<Slider>(owner,"fuelSlider");
+            if(!PresetSelectors.Set(owner,fuel,kit))return false;
+            var saved=new SavedLoadout();
+            foreach(var m in kit.loadout.mounts)saved.Selected.Add(SavedMount.FromMount(m));
+            aircraft.savedLoadout=saved;
+            fuel.value=kit.fuel;
+            aircraft.fuel=kit.fuel;
+            owner.RebuildAircraftLoadout();
+            return true;
         }
 
         static void Release()

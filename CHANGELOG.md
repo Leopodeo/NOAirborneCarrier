@@ -1,5 +1,26 @@
 # Palisade changelog
 
+[Download the 1.5.1 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.5.1/NOAirborneCarrier-1.5.1.zip) · [Pilot guide](README.md#first-flight) · [Compare with 1.4.1](https://github.com/Leopodeo/NOAirborneCarrier/compare/v1.4.1...v1.5.1)
+
+This playtest includes the flight operations and resupply changes from the intermediate 1.5.0 build. Existing users should update the host and all private clients together to deck protocol 8.
+
+## 1.5.1 · Revolver magazines
+
+- Expanded each VLS bank from 16 to 20 rounds. The 16 drums now hold 80 missiles. A full set of wing rails brings the total to 88. The loadout price and mass include the extra rounds.
+- Staggered launches in each bank by at least 0.85 seconds. The hatch shuts before the drum retracts, turns 72° and locks under the next round. Each drum takes 3.8 seconds to cycle. Separate banks can fire together.
+- Added sounds for the latch, magazine drive and lock. Replenishing a partly spent magazine now turns the drum back to the loaded chamber. The new hatches are numbered 01 through 80.
+
+## 1.5.0 · Flight operations and resupply
+
+- Accelerated both hangars, including shutter travel, loaded and empty lift strokes, servicing, stowage and emergency returns. The doors stay open for a batch. Single launches retain the five-second follow-up window.
+- Added local named presets for guest aircraft, the Palisade and complete two-bay plans. The library stores exact fuel, equipment and empty berths. You can include the carrier fit when saving a wing.
+- Detect compatible third-party aircraft registered with the game. The air wing planner now has a **More aircraft** picker when extra types are available. Each uses its own dimensions, stores and speeds. The lift keeps each aircraft at full scale.
+- Added a dorsal cargo lift for Tarantula and Ibis deliveries. Hold station with the cargo director to transfer fuel and ammunition. Both lower hangars remain operational. The upper platform has its own doors, warning lights and cargo animation.
+- Replaced the fixed VLS layout with 16 rotating four-round drums. They index after launch, show empty chambers and return to position when rearmed. Capacity is unchanged.
+- Updated the experimental private deck link to protocol 8. The link maps guest aircraft by registration key, rejects mismatched catalogues and mirrors the upper lift and supply deliveries. Update every participant together.
+
+## Earlier playtests
+
 [Download the 1.4.1 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/download/v1.4.1/NOAirborneCarrier-1.4.1.zip) · [Pilot guide](README.md#first-flight) · [Compare with v1.3.0](https://github.com/Leopodeo/NOAirborneCarrier/compare/v1.3.0...v1.4.1)
 
 This release includes all changes since the [1.3.0 playtest](https://github.com/Leopodeo/NOAirborneCarrier/releases/tag/v1.3.0). Versions 1.3.1 and 1.4.0 were intermediate builds.

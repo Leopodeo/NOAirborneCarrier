@@ -20,16 +20,20 @@ namespace AirborneCarrier
                 prefix:new HarmonyMethod(typeof(MapLaunch),prefix));
             Guard(typeof(DynamicMap),"MapControls",nameof(MapInput));
             Guard(typeof(ExtraUiInput),"Update",nameof(MapInput));
+            Guard(typeof(GameplayUI),nameof(GameplayUI.Update),nameof(AllowShortcuts));
             Guard(typeof(GameplayUI),nameof(GameplayUI.PauseGame),nameof(Pause));
         }
-        internal static bool MapInput()=>editing==null&&released!=Time.frameCount;
+        // NO also polls hotkeys such as slow motion outside the map controls.
+        // Leave the EventSystem and the text field active while typing a name.
+        static bool AllowShortcuts()=>!ManifestPanel.Naming;
+        internal static bool MapInput()=>editing==null&&released!=Time.frameCount&&!ManifestPanel.Visible;
         static bool Pause()
         {
             if(MapInput())return true;
             // Operations.Tick handles Escape and the operations key already.
-            if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(Plugin.Toggle.Value))return false;
+            if(ManifestPanel.Naming||Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(Plugin.Toggle.Value))return false;
             if(!GameManager.playerInput.GetButtonDown("Pause"))return true;
-            if(editing!=null&&ManifestPanel.Visible)
+            if((editing!=null||Operations.Visible)&&ManifestPanel.Visible)
             {
                 var back=ManifestPanel.Get("back");
                 if(back)back.onClick.Invoke();else ManifestPanel.Cancel();
@@ -114,12 +118,14 @@ namespace AirborneCarrier
                     if(Plugin.ReserveCradle.Value&&seed.starboard.Length>0)seed.starboard[0].empty=true;
                 }
                 editing=this;
-                ManifestPanel.OpenPlan(marker.root,seed,p.HQ,json=>
+                var equipment=new Sortie(Plugin.Type,p.HQ,profile,custom).spec;
+                ManifestPanel.OpenPlan(marker.root,seed,p.HQ,equipment,(json,fit)=>
                 {
                     if(!Commit(p))return;
                     var changed=Manifest.Decode(json);
                     if(changed==null)return;
                     plan=changed;
+                    if(fit!=null){profile=Presets.Custom;custom=fit;}
                     // Quote the reachable aircraft, including its assigned stores.
                     for(int i=0;i<2;i++)first[i]=Berths.FirstLaunch(plan[i]);
                 },EndEdit);

@@ -74,7 +74,8 @@ namespace AirborneCarrier
         {
             if(ship&&carrier&&guest&&GameManager.IsLocalAircraft(guest))ship.Indicate(id);
         }
-        int ServiceMarker=>stage!=Stage.Service?0:duration>=7.55f?4:duration>=5.45f?3:duration>=3.37f?2:duration>=.91f?1:0;
+        int ServiceMarker=>stage!=Stage.Service||park?0:duration>=ServiceTime*.84f?4:
+            duration>=ServiceTime*.61f?3:duration>=ServiceTime*.375f?2:duration>=ServiceTime*.1f?1:0;
         void ServiceAudio(float gain,int marker,bool crossed)
         {
             bool fresh=carrier.IsServer||ship.linked&&Time.unscaledTime-ship.receivedAt<.55f;
@@ -87,7 +88,7 @@ namespace AirborneCarrier
                 float volume=marker==1?.37f:marker==2?.36f:marker==3?.17f:.20f;
                 Mechanics.Once(serviceRig,cue,gain*volume,marker==3?.88f:.95f);
             }
-            bool running=operating&&duration>=1.48f&&duration<7.59f;
+            bool running=operating&&duration>=ServiceTime*.165f&&duration<ServiceTime*.845f;
             Mechanics.Loop(ref pump,carrier,Fx.Pump,center+Vector3.up*2,running?gain*.16f:0,
                 .87f,17,210,.16f+side*.37f,.43f);
         }

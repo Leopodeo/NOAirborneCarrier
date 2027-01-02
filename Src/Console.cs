@@ -112,7 +112,7 @@ namespace AirborneCarrier
             if(p.Aircraft&&!Plugin.IsOurs(p.Aircraft)){if(Visible)Hide();return;}
             if(ManifestPanel.Visible)
             {
-                if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(Plugin.Toggle.Value))
+                if(Input.GetKeyDown(KeyCode.Escape)||!ManifestPanel.Naming&&Input.GetKeyDown(Plugin.Toggle.Value))
                 {
                     var back=ManifestPanel.Get("back");
                     if(back)back.onClick.Invoke();else ManifestPanel.Cancel();
@@ -225,6 +225,7 @@ namespace AirborneCarrier
             if(p.Aircraft&&!own)ui.Pair("Range",((p.Aircraft.transform.position-a.transform.position).magnitude*.001f).ToString("F1")+" km");
             if(own)
             {
+                if(ship.supply?.Status is string delivery)ui.Pair("Top lift",delivery,Panel.green);
                 ui.Pair("Service stores",RoundToInt(ship.magazine)+" kg   /   "+RoundToInt(a.GetFuelQuantity()*.001f)+" t fuel");
                 ui.Step("AI orders",ship.cover?"Close air cover":"Faction tasking",k=>Command(ship,Order.Cover,ship.cover?-1:1,()=>ship.cover=!ship.cover),"wing-task");
             }
@@ -278,7 +279,7 @@ namespace AirborneCarrier
                     var error=bay.Error;
                     ui.Pair("Rendezvous",error.magnitude.ToString("F0")+" m    /    "+bay.Closing.magnitude.ToString("F1")+" m/s");
                     if(error.magnitude<300)ui.Pair("Offset m    X Y Z",$"{error.x:F1}   {error.y:F1}   {error.z:F1}");
-                    if(bay.stage==Stage.Service)ui.Pair("Latch",CeilToInt(Max(0,(bay.park?3:9)-bay.duration))+" s remaining",Panel.green);
+                    if(bay.stage==Stage.Service)ui.Pair("Latch",CeilToInt(Max(0,bay.ServiceTime-bay.duration))+" s remaining",Panel.green);
                     if(p.Aircraft==bay.guest||bay.ship.CanDirect(p))ui.Button("Wave off",()=>Command(bay.ship,Order.WaveOff,0,()=>bay.WaveOff("Wave off"),bay.side),key+"-wave",Panel.reject);
                 }
                 return;

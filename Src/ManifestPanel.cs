@@ -30,7 +30,10 @@ namespace AirborneCarrier
         static AircraftDefinition airframe;
         static FactionHQ faction;
         static BerthSpec standalone;
-        static Action<string> save;
+        static Action<string,PresetSpec> save;
+        static PresetSpec carrierFit;
+        static bool changedFit;
+        static string notice;
         static Action<int,PresetSpec> saveRole;
         static Action cancel;
         static int list=-2;
@@ -43,9 +46,13 @@ namespace AirborneCarrier
         internal static void Open(Transform parent,string encoded,Action<string> commit,Action abort)
             =>OpenPlan(parent,Manifest.Decode(encoded)??Manifest.Standard(Plugin.Port.Value,Plugin.Starboard.Value),null,commit,abort);
         internal static void OpenPlan(Transform parent,WingPlan plan,FactionHQ team,Action<string> commit,Action abort)
+            =>OpenPlan(parent,plan,team,null,(s,_)=>commit?.Invoke(s),abort);
+        internal static void OpenPlan(Transform parent,WingPlan plan,FactionHQ team,PresetSpec equipment,
+            Action<string,PresetSpec> commit,Action abort)
         {
             Close();
             compact=false;wing=plan.Copy();side=0;cursor=wing.port.Length==0?-1:0;
+            carrierFit=equipment?.Clone();
             save=commit;cancel=abort;
             Show(parent,team);
         }
@@ -58,9 +65,11 @@ namespace AirborneCarrier
         }
         internal static void Close()
         {
+            CloseLibrary();
             if(surface){surface.SetActive(false);U.Destroy(surface);}
             surface=null;owner=null;sheet=null;wing=null;standalone=null;airframe=null;faction=null;
             font=null;save=null;cancel=null;saveRole=null;list=-2;listPage=0;
+            carrierFit=null;changedFit=false;notice=null;
             controls.Clear();pool.Clear();
         }
         internal static void Cancel()
@@ -77,8 +86,8 @@ namespace AirborneCarrier
             }
             var json=Manifest.Encode(wing);
             if(json==null||Manifest.Decode(json)==null)return;
-            var commit=save;
-            Close();commit?.Invoke(json);
+            var commit=save;var fit=changedFit?carrierFit.Clone():null;
+            Close();commit?.Invoke(json,fit);
         }
         static RectTransform Rect(Transform parent,string name)
         {
@@ -128,6 +137,7 @@ namespace AirborneCarrier
                 try
                 {
                     var current=surface;
+                    notice=null;
                     press();
                     if(GameManager.gameState!=GameState.Editor)Mechanics.MapClick();
                     if(surface&&surface==current)Draw();
@@ -186,7 +196,7 @@ namespace AirborneCarrier
             c.icon.gameObject.SetActive(true);
             c.icon.Display(kind,c.label.color);
             var r=c.icon.rectTransform;
-            if(kind==1)
+            if(Berths.Lanes(kind)==4)
             {
                 r.anchoredPosition=new Vector2(13-c.frame.sizeDelta.x*.5f,0);
                 r.sizeDelta=new Vector2(19,15);
@@ -207,6 +217,8 @@ namespace AirborneCarrier
         static void Draw()
         {
             used=0;controls.Clear();
+            if(library!=null){LibraryPage();Finish();return;}
+            if(list==-3){AircraftPicker();Finish();return;}
             if(list>=-1){Picker();Finish();return;}
             int y=compact?62:327;
             int rows=Definition?CeilToInt((Definition.unitPrefab.GetComponent<Aircraft>().weaponManager.hardpointSets.Length)*.5f):0;
@@ -215,12 +227,19 @@ namespace AirborneCarrier
             sheet.sizeDelta=new Vector2(W,h);
             sheet.localScale=Vector3.one*Min(1,858f/h);
             Node(0,0,W,3,null,text,lit);
-            Label(18,9,636,40,compact?"LOADOUT    /    "+airframe.unitName:"AC-91    /    AIR WING",hot,24);
+            Label(18,9,compact?831:277,40,compact?"LOADOUT    /    "+airframe.unitName:"AC-91    /    AIR WING",hot,24);
+            if(compact)Key(856,10,223,37,"MY PRESETS","kit-presets",()=>OpenLibrary(Scope.Kit));
             if(!compact)
             {
                 int count=wing.port.Count(x=>!x.empty)+wing.starboard.Count(x=>!x.empty);
                 float kg=wing.port.Concat(wing.starboard).Where(x=>!x.empty).Sum(x=>Berths.Dry(x.kind));
-                Label(630,10,447,37,count+" aboard     "+(kg*.001f).ToString("F1")+" t dry",text,18,true);
+                Label(293,10,231,37,count+" aboard     "+(kg*.001f).ToString("F1")+" t dry",text,17);
+                if(carrierFit!=null)
+                {
+                    Label(526,10,169,37,carrierFit.fuel+"% fuel   "+carrierFit.mounts.Count(k=>k!="")+" stations",changedFit?hot:faint,15,true);
+                    Key(700,10,184,37,"AC-91 PRESETS","carrier-presets",()=>OpenLibrary(Scope.Carrier));
+                }
+                Key(889,10,190,37,"WING PRESETS","wing-presets",()=>OpenLibrary(Scope.Wing));
                 Lane(0,21);Lane(1,558);
                 AddRow();
                 Rule(312);
@@ -247,8 +266,10 @@ namespace AirborneCarrier
                 Label(23,y+68,1025,36,"Select a berth to set its stores or keep it empty for a recovery.",faint,18);
             }
             Rule(end+22);
+            if(changedFit)caution=new Sortie(Plugin.Type,faction,Presets.Custom,carrierFit).error??caution;
             bool ready=compact?caution==null:Berths.Valid(wing.port,faction)&&Berths.Valid(wing.starboard,faction);
-            Label(20,end+38,700,34,!ready?caution??"Check the selected loadout and mission restrictions.":AccessHint(),ready?faint:gold,15);
+            if(changedFit&&caution!=null)ready=false;
+            Label(20,end+38,700,34,!ready?caution??"Check the selected loadout and mission restrictions.":notice??AccessHint(),!ready?gold:notice!=null?hot:faint,15);
             Key(752,end+37,149,40,"CANCEL","cancel",Cancel);
             Key(909,end+37,170,40,"APPLY","apply",ready?Accept:(Action)null,lit,18);
             Finish();

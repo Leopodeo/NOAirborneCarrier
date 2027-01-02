@@ -23,7 +23,7 @@ namespace AirborneCarrier
                 var point=new Hardpoint{part=p,transform=socket,bayDoors=Array.Empty<BayDoor>(),BuiltInTurrets=Array.Empty<Turret>(),BuiltInWeapons=Array.Empty<Weapon>(),HardpointIndex=list.Count};
                 ClearArray(point,"pylonOptions");set.hardpoints.Add(point);list.Add(set);
             }
-            Station("Dorsal radar","KEEL",new Vector3(0,5.9f,-8),"Radar_CJ1");
+            Station("Dorsal radar","KEEL",new Vector3(0,5.9f,-16.5f),"Radar_CJ1");
             foreach(var side in new[]{"P","S"})
             {
                 float x=side=="P"?-1:1;
@@ -33,7 +33,7 @@ namespace AirborneCarrier
 
             // Keep the five original station indices stable. One hardpoint set
             // represents a bank, and every cell is a real single-round hardpoint.
-            // Native loadout accounting therefore charges for sixteen mounts,
+            // Native loadout accounting therefore charges for twenty mounts,
             // tracks each launch and removes exactly one round's mass per shot.
             const string scimitar="AAM4_single_internal",scythe="AAM2_single_internal",
                 arad="ARM1_single",heavy="AGM_heavy_internal",antiship="AShM1_internal",
@@ -41,14 +41,15 @@ namespace AirborneCarrier
             var ordnance=new[]{scimitar,scythe,arad,heavy,antiship,strike,cruise};
             var keel=stations["KEEL"];
             VlsArt.Build(keel);
+            SupplyLiftArt.Build(keel);
             for(int bank=0;bank<4;bank++)
             {
-                string label="VLS "+(bank<2?"port":"stbd")+((bank&1)==0?" inner":" outer")+" ×16";
-                var set=new HardpointSet{name=label,massLimit=24000,dimensions=new Vector3(6.6f,6,6.6f),
+                string label="VLS "+(bank<2?"port":"stbd")+((bank&1)==0?" inner":" outer")+" ×"+VlsDrum.PerBank;
+                var set=new HardpointSet{name=label,massLimit=30000,dimensions=new Vector3(6.6f,6,6.6f),
                     precludingHardpointSets=new List<byte>(),SymmetryName=""};
                 set.weaponOptions.Add(null);
                 foreach(string key in ordnance)set.weaponOptions.Add(lookup[key]);
-                for(int slot=0;slot<16;slot++)
+                for(int slot=0;slot<VlsDrum.PerBank;slot++)
                 {
                     var center=VlsArt.Cell(bank,slot)-Vector3.up*VlsCell.Depth;
                     var socket=Point(keel.transform,label+" / "+(slot+1).ToString("00"),center);

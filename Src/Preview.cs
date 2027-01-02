@@ -8,7 +8,7 @@ namespace AirborneCarrier
     internal sealed partial class Bay
     {
         LiftPreview preview;
-        readonly LiftPreview[] models=new LiftPreview[4];
+        LiftPreview[] models=new LiftPreview[Wing.Types.Length];
         Sortie displayed;
         bool Showing
         {
@@ -60,6 +60,7 @@ namespace AirborneCarrier
             bool show=Showing;
             Illuminate(show);
             if(!show)return;
+            if(models.Length<Wing.Types.Length)Array.Resize(ref models,Wing.Types.Length);
             for(int i=0;i<capacity;i++)
                 if(Loaded(i)&&models[manifest[i].kind]==null)models[manifest[i].kind]=new LiftPreview(Wing.Type(manifest[i].kind));
             preview=models[choice];

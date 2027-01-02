@@ -155,7 +155,7 @@ namespace AirborneCarrier
         // Offsets from the lift datum. The Cricket bears on the saddle
         // between its shoulders. The flatter backs land on the two shoes.
         internal static float Contact(int kind)
-            =>kind==0?.323f:kind==1?.203f:kind==2?.646f:kind==3?.435f:0;
+            =>kind==0?.323f:kind==1?.203f:kind==2?.646f:kind==3?.435f:Mathf.Clamp(Wing.Type(kind).height*.12f,.18f,.86f);
 
         // All enamel colours and placards share a single mipmapped atlas.
         // Coordinates in this file use the top left of the sheet as origin.

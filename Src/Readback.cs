@@ -146,9 +146,9 @@ namespace AirborneCarrier
             if(stage==Stage.Approach&&depth>=.99f&&Envelope(e,false))return 1;
             if(stage==Stage.Capture&&e.magnitude<1.25f&&Closing.magnitude<LockSpeed&&
                Quaternion.Angle(guest.transform.rotation,ship.transform.rotation)<3.5f)return 2;
-            if(!latch||latch.connectedBody!=carrier.rb||Displacement.magnitude>2.5f)return 0;
-            if(stage==Stage.Hoist&&depth<=.01f)return 3;
-            if(stage==Stage.Depart&&depth>=.99f)return 4;
+            if(!latch||latch.connectedBody!=carrier.rb||Displacement.magnitude>2.5f||!AnchorSettled)return 0;
+            if((stage==Stage.Hoist||Retracting)&&depth<=.01f)return 3;
+            if(stage==Stage.Depart&&!Retracting&&depth>=.99f)return 4;
             return 0;
         }
         internal void RecordContact(byte value)

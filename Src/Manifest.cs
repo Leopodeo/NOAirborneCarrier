@@ -41,12 +41,12 @@ namespace AirborneCarrier
         // The two service walks stay in place. Allow 40 cm at each end of the
         // existing hull and do not count any wall or door mechanism as storage.
         internal const float Length=61.6f,Width=14.56f;
-        internal static float Pitch(int kind)=>kind==1?10.10f:kind==3?15.29f:kind==2?14.79f:12f;
+        internal static float Pitch(int kind)=>kind==1?10.10f:kind==3?15.29f:kind==2?14.79f:kind==0?12f:Wing.Pitch(Wing.Type(kind));
         internal static int Lanes(int kind)=>kind==1?4:kind==3?2:1;
         internal static int Count(AircraftDefinition d)
         {
             int k=d?Array.IndexOf(Wing.Types,d.jsonKey):-1;
-            return k<0?0:Min(Limit,FloorToInt(Length/Pitch(k))*Lanes(k));
+            return k<0||!Wing.Fits(d)?0:Min(Limit,FloorToInt(Length/Pitch(k))*Lanes(k));
         }
         internal static BerthSpec[] Full(int kind)
         {
@@ -89,7 +89,7 @@ namespace AirborneCarrier
         internal static bool Pack(BerthSpec[] items,out BerthPose[] positions)
         {
             positions=null;
-            if(items==null||items.Length>Limit||items.Any(i=>i==null||i.kind<0||i.kind>=Wing.Types.Length))return false;
+            if(items==null||items.Length>Limit||items.Any(i=>i==null||i.kind<0||i.kind>=Wing.Types.Length||i.kind>=Wing.Stock&&!Wing.Fits(Wing.Type(i.kind))))return false;
             var slots=new BerthPose[items.Length];
             var used=new float[4];
             for(int lanes=1;lanes<=4;lanes*=2)

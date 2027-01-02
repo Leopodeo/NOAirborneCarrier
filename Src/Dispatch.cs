@@ -135,8 +135,13 @@ namespace AirborneCarrier
         }
         static void EditWing(Player p)
         {
-            ManifestPanel.OpenPlan(ui.canvas.transform,recipe??Manifest.Standard(left,right),p.HQ,
-                s=>{recipe=Manifest.Decode(s);next=0;},null);
+            var equipment=new Sortie(Plugin.Type,p.HQ,preset,carrierSpec).spec;
+            ManifestPanel.OpenPlan(ui.canvas.transform,recipe??Manifest.Standard(left,right),p.HQ,equipment,
+                (s,fit)=>{
+                    recipe=Manifest.Decode(s);
+                    if(fit!=null){preset=Presets.Custom;carrierSpec=fit;}
+                    next=0;
+                },null);
         }
         static void Departure(Player p)
         {

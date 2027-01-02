@@ -7,7 +7,7 @@ Verify or install the Palisade package for Nuclear Option with BepInEx 5.
 .EXAMPLE
 .\Install.ps1 -VerifyOnly
 .EXAMPLE
-.\Tools\Install.ps1 -Archive '.\Release\NOAirborneCarrier-1.4.1.zip' -Game 'D:\SteamLibrary\steamapps\common\Nuclear Option'
+.\Tools\Install.ps1 -Archive '.\Release\NOAirborneCarrier-1.5.1.zip' -Game 'D:\SteamLibrary\steamapps\common\Nuclear Option'
 #>
 [CmdletBinding(DefaultParameterSetName='Install')]
 param(

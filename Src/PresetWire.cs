@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Mirage.Serialization;
 using NuclearOption.SavedMission;
 
@@ -6,18 +7,59 @@ namespace AirborneCarrier
 {
     internal static partial class Presets
     {
+        // A station option and a named recipe both travel as small ordinals.
+        // Cover the ordered key lists behind them, including empty stations.
+        // No localized labels or Unity object IDs participate in this check.
+        internal static bool Describe(BinaryWriter w,AircraftDefinition d)
+        {
+            if(!d||!d.unitPrefab)return false;
+            var points=Points(d);
+            if(points==null||points.Length>Loadout.MAX_MOUNTS)return false;
+            w.Write(d.jsonKey);w.Write(d.width);w.Write(d.length);w.Write(d.height);
+            w.Write(points.Length);
+            foreach(var p in points)
+            {
+                if(p==null||p.hardpoints==null||p.weaponOptions==null||p.weaponOptions.Count>byte.MaxValue)return false;
+                w.Write(p.name??"");w.Write(p.hardpoints.Count);
+                w.Write(p.precludingHardpointSets?.Count??0);
+                if(p.precludingHardpointSets!=null)foreach(byte blocked in p.precludingHardpointSets)w.Write(blocked);
+                w.Write(p.weaponOptions.Count);
+                foreach(var m in p.weaponOptions)
+                {
+                    w.Write(m?m.jsonKey??"":"");
+                    w.Write(Conventional(m));
+                }
+            }
+            int n=Count(d);
+            w.Write(n);
+            for(int i=0;i<n;i++)
+            {
+                var spec=Recipe(d,i);
+                if(spec?.mounts==null||spec.mounts.Length!=points.Length)return false;
+                w.Write(spec.fuel);
+                foreach(var key in spec.mounts)w.Write(key??"");
+            }
+            return true;
+        }
+
         // Family, percent, count, then one byte per station. The ordinal is
         // always from that station's original list, never a filtered UI list.
-        // Zero means empty. The host resolves every key again for its own HQ.
+        // Zero means empty. Family 255 is reserved for the carrier regardless
+        // of how many aircraft mods are installed.
         internal static void Write(NetworkWriter w,PresetSpec spec)
         {
             if(spec==null){w.WriteByte(0);return;}
-            int family=spec.aircraft==Plugin.Key?Wing.Types.Length:Array.IndexOf(Wing.Types,spec.aircraft);
-            var d=family==Wing.Types.Length?Plugin.Type:Wing.Type(family);
+            bool carrier=spec.aircraft==Plugin.Key;
+            int kind=carrier?-1:Array.IndexOf(Wing.Types,spec.aircraft);
+            if(!carrier&&kind<0)throw new FormatException("Unknown deck aircraft");
+            w.WriteByte(carrier?byte.MaxValue:checked((byte)(Protocol.Catalogue.Encode(kind)+1)));
+            w.WriteByte(checked((byte)spec.fuel));
+            WriteStations(w,carrier?Plugin.Type:Wing.Type(kind),spec);
+        }
+        internal static void WriteStations(NetworkWriter w,AircraftDefinition d,PresetSpec spec)
+        {
             var points=Points(d);
-            if(!Shape(d,spec,points.Length))throw new FormatException("Invalid deck loadout");
-            w.WriteByte((byte)(family+1));
-            w.WriteByte((byte)spec.fuel);
+            if(points.Length>Loadout.MAX_MOUNTS||!Shape(d,spec,points.Length))throw new FormatException("Invalid deck loadout");
             w.WriteByte((byte)points.Length);
             for(int i=0;i<points.Length;i++)
             {
@@ -32,11 +74,15 @@ namespace AirborneCarrier
 
         internal static PresetSpec Read(NetworkReader r)
         {
-            int family=r.ReadByte()-1;
-            if(family<0)return null;
-            int fuel=r.ReadByte(),count=r.ReadByte();
+            int code=r.ReadByte();
+            if(code==0)return null;
+            var d=code==255?Plugin.Type:Wing.Type(Protocol.Catalogue.Decode(code-1));
+            return ReadStations(r,d,r.ReadByte());
+        }
+        internal static PresetSpec ReadStations(NetworkReader r,AircraftDefinition d,int fuel)
+        {
+            int count=r.ReadByte();
             if(count>Loadout.MAX_MOUNTS)throw new FormatException("Too many deck stations");
-            var d=family==Wing.Types.Length?Plugin.Type:Wing.Type(family);
             var points=Points(d);
             var spec=new PresetSpec{aircraft=d?d.jsonKey:null,fuel=fuel,mounts=new string[count]};
             for(int i=0;i<count;i++)

@@ -6,134 +6,225 @@ using static UnityEngine.Mathf;
 
 namespace AirborneCarrier
 {
-    // One static well mesh and one shared lid mesh for the entire 64-cell battery.
-    // The flight mesh and weapon rail transforms both use +Z forward, in metres.
+    // Each bank contains four separate indexed magazines. The frame conforms
+    // to the crown, but all five chambers on a given wheel share a rigid,
+    // horizontal thrust bearing. Their hardpoints and lids use the same pivot.
     public sealed class VlsArt:MonoBehaviour
     {
-        // The printed access covers forward of the hangar end at z=40.75.
-        // Stagger the outer pair inboard of the second cooling grille (|x|=20.5).
-        // Use the same rectangular pitch for sockets, lids and crown apertures.
-        const float Pitch=1.55f,RowPitch=1.32f,Aspect=RowPitch/Pitch;
-        const int Cells=64;
-        static readonly Vector3[] muzzles=new Vector3[Cells];
+        const float Pitch=1.55f,RowPitch=1.47f;
+        const int Cells=4*VlsDrum.PerBank,Drums=16;
+        const float Arc=VlsDrum.Step;
+        const int AtlasHeight=1280;
+        static Vector2 Tile(float x,float y)=>new Vector2(x/1024f,y/AtlasHeight);
+        static readonly Vector3[] muzzles=new Vector3[Cells],pivots=new Vector3[Drums];
         static readonly Hinge[] hinges=new Hinge[Cells];
-        static readonly Vector2[] banks={new Vector2(-10.74f,37.96f),new Vector2(-17.16f,39.15f),
-                                         new Vector2(10.74f,37.96f),new Vector2(17.16f,39.15f)};
-        static Vector3[] closed,closedNormals;
+        // The four cutouts avoid the printed shoulder vents and service covers.
+        static readonly Vector2[] banks={new Vector2(-10.74f,37.97f),new Vector2(-17.16f,38.85f),
+                                         new Vector2(10.74f,37.97f),new Vector2(17.16f,38.85f)};
         static Skin skin;
         static bool mapped;
-        [SerializeField] MeshFilter lids;
+        [SerializeField] MeshFilter[] drums;
+        Active[] active;
 
-        // Sample actual upper-skin triangles once, before the flight geometry is uploaded.
-        // On a headless server the missile datums must still be identical.
+        // Chamber zero is always the forward starboard port of each magazine.
+        // Another +72 degrees around Y advances the next loaded chamber there.
         internal static Vector3 Cell(int bank,int slot)
         {
             if(!mapped)
             {
                 skin=new Skin(Assets.Shapes.First(s=>s.part=="KEEL"&&s.group=="01"));
-                for(int n=0;n<Cells;n++)
+                for(int d=0;d<Drums;d++)
                 {
-                    var c=banks[n/16];
-                    float x=c.x+Sign(c.x)*(n%4-1.5f)*Pitch;
-                    float z=c.y+(1.5f-n/4%4)*RowPitch;
-                    muzzles[n]=new Vector3(x,skin.Top(x,z)+.13f,z);
+                    var c=banks[d/4];
+                    float x=c.x+Sign(c.x)*(d%2==0?-Pitch:Pitch);
+                    float z=c.y+(d%4<2?RowPitch:-RowPitch);
+                    var hub=new Vector3(x,skin.Top(x,z)+.16f,z);
+                    pivots[d]=hub;
+                    for(int i=0;i<VlsDrum.Chambers;i++)
+                        muzzles[d/4*VlsDrum.PerBank+d%4+4*i]=hub+Radial(45-i*Arc)*.837f;
                 }
                 mapped=true;
             }
-            return muzzles[bank*16+slot];
+            return muzzles[bank*VlsDrum.PerBank+slot];
         }
+        internal static Vector3 Pivot(int bank,int drum)
+        {
+            if(!mapped)Cell(0,0);
+            return pivots[bank*4+drum];
+        }
+        internal static Vector3 Muzzle(int bank,int slot)=>Cell(bank,slot%4);
 
         internal static void Build(AeroPart keel)
         {
             Cell(0,0);
             if(Assets.NoGraphics||skin==null){skin=null;return;}
-            var frame=new Geometry();
-            var leaves=new Geometry();
-            for(int i=0;i<Cells;i++)Module(i,frame,leaves);
-            var shader=Assets.LitShader;
-            var metal=new Material(shader){name="AC-91 / magazine topcoat"};
+            var metal=new Material(Assets.LitShader){name="AC-91 / magazine topcoat"};
             metal.SetTexture("_BaseMap",Stencils());
-            metal.SetFloat("_Metallic",.12f);
-            metal.SetFloat("_Smoothness",.28f);
-            closed=leaves.vertices.ToArray();
-            closedNormals=leaves.normals.ToArray();
-            frame.Mount(keel,"VLS / cofferdams",metal);
+            metal.SetFloat("_Metallic",.16f);
+            metal.SetFloat("_Smoothness",.30f);
             var controller=keel.gameObject.AddComponent<VlsArt>();
-            controller.lids=leaves.Mount(keel,"VLS / hatches",metal);
             controller.enabled=false;
+            controller.drums=new MeshFilter[Drums];
+            var frame=new Geometry();
+            for(int d=0;d<Drums;d++)
+            {
+                var rotor=new Geometry();
+                var hub=pivots[d];
+                Bearing(frame,rotor,hub);
+                for(int i=0;i<VlsDrum.Chambers;i++)Chamber(d/4*VlsDrum.PerBank+d%4+4*i,rotor,hub);
+                controller.drums[d]=rotor.Mount(keel,"VLS / revolver "+(d+1).ToString("00"),metal,hub);
+            }
+            frame.Mount(keel,"VLS / cofferdams",metal,Vector3.zero);
             skin.OpenWells();
             skin=null;
         }
 
         struct Hinge
         {
-            internal int start,end;
+            internal int start,end,tab;
             internal Vector3 pivot,axis;
-            internal float angle;
         }
 
-        // Eight sides with clipped corners. The well walls are vertical, while the
-        // bezel and the recessed leaves follow the changing camber of the crown.
-        static void Module(int n,Geometry frame,Geometry leaves)
+        static Vector3 Radial(float degrees)=>new Vector3(Sin(degrees*Deg2Rad),0,Cos(degrees*Deg2Rad));
+
+        // Annular thrust race, fixed index chevron, castellated rim and a
+        // witness stripe machined into the rotating hub. The chamfered plinth
+        // bridges the curved skin and the level magazine without opening gaps.
+        static void Bearing(Geometry frame,Geometry rotor,Vector3 hub)
         {
-            Vector3 center=muzzles[n];
-            float height=center.y-skin.Top(center.x,center.z);
-            Vector3 Point(float x,float z,float lift)
+            const int count=48;
+            Vector3[] Ring(float r,float y)
             {
-                float a=center.x+x,b=center.z+z*Aspect;
-                return new Vector3(a,skin.Top(a,b)+height+lift,b);
+                var points=new Vector3[count];
+                for(int i=0;i<count;i++)points[i]=hub+Radial(i*360f/count)*r+Vector3.up*y;
+                return points;
             }
-            Vector3[] Ring(float r,float corner,float y)
+            var flange=new Vector3[count];
+            for(int i=0;i<count;i++)
             {
-                float d=r-corner;
-                return new[]{Point(-d,r,y),Point(d,r,y),Point(r,d,y),Point(r,-d,y),
-                    Point(d,-r,y),Point(-d,-r,y),Point(-r,-d,y),Point(-r,d,y)};
+                int side=(i+6)/12%4;
+                float f=(((i+6)%12)/6f-1);
+                Vector3 p=hub+new Vector3(Pitch*(side==0?f:side==1?1:side==2?-f:-1),0,
+                    RowPitch*(side==0?1:side==1?-f:side==2?-1:f));
+                p.y=skin.Top(p.x,p.z)+.058f;
+                flange[i]=p;
             }
+            var band=Ring(1.445f,-.044f);
+            // Smooth only the swept fairing between the rectangular deck
+            // panel and the level bearing. Flat-shaded triangles here used to
+            // produce alternating bright and black wedges on the steep side.
+            var seam=new Vector3[count];
+            for(int i=0;i<count;i++)seam[i]=Vector3.Lerp(flange[i],band[i],.045f);
+            frame.Join(flange,seam,2);
+            frame.Fairing(seam,band,4);
+            frame.Join(band,Ring(1.415f,-.006f),6);
+            frame.Join(Ring(1.415f,-.006f),Ring(1.379f,-.006f),3);
+            frame.Join(Ring(1.379f,-.006f),Ring(1.365f,-.064f),1);
+            frame.Join(Ring(1.365f,-.064f),Ring(1.300f,-.065f),0);
+            var axis=Radial(45);
+            var tangent=Radial(135);
+            Vector3 mark=hub+axis*1.435f;
+            frame.Tri(mark+tangent*.125f+Vector3.up*.034f,mark-axis*.07f+Vector3.up*.034f,
+                mark-tangent*.125f+Vector3.up*.034f,7);
 
-            var tile=Ring(Pitch*.5f,.001f,-.062f);
-            var lip=Ring(.752f,.094f,-.026f);
-            var seat=Ring(.726f,.1f,-.026f);
-            var well=Ring(.676f,.11f,-.121f);
-            var tube=Ring(.644f,.13f,-.28f);
-            var foot=tube.Select(p=>new Vector3(p.x,-2.62f,p.z)).ToArray();
-            frame.Join(tile,lip,4);
-            frame.Join(lip,seat,6);
-            frame.Join(seat,well,1);
-            frame.Join(well,tube,3);
-            frame.Join(tube,foot,1);
-            frame.Cap(foot,new Vector3(center.x,-2.62f,center.z),0);
+            rotor.Join(Ring(1.324f,-.072f),Ring(1.352f,-.024f),2);
+            rotor.Join(Ring(1.352f,-.024f),Ring(1.330f,-.016f),5);
+            // An asymmetric sector and pointer make the turn legible
+            // from the chase view even when identification numbers are tiny.
+            for(int i=0;i<count;i++)
+            {
+                var u=Radial(i*7.5f);var v=Radial((i+1)*7.5f);
+                var p=hub-Vector3.up*.014f;
+                rotor.Quad(p+u*1.351f,p+v*1.351f,p+v*1.311f,p+u*1.311f,
+                    i>=3&&i<=8?7:i%3==0?2:6);
+            }
+            rotor.Join(Ring(.222f,-.015f),Ring(.204f,.032f),2);
+            rotor.Join(Ring(.204f,.032f),Ring(.169f,.032f),5);
+            rotor.Join(Ring(.169f,.032f),Ring(.145f,.061f),3);
+            rotor.Cap(Ring(.145f,.061f),hub+Vector3.up*.061f,2);
+            rotor.Tri(hub+axis*.139f+Vector3.up*.064f,
+                hub+tangent*.097f-axis*.089f+Vector3.up*.064f,
+                hub-tangent*.097f-axis*.089f+Vector3.up*.064f,7);
+            for(int i=0;i<8;i++)
+            {
+                var c=hub+Radial(i*45f)*.187f+Vector3.up*.034f;
+                var hex=new Vector3[6];
+                for(int k=0;k<6;k++)hex[k]=c+Radial(k*60f)*.016f;
+                rotor.Cap(hex,c+Vector3.up*.009f,2);
+            }
+        }
 
-            var bot=Ring(.68f,.117f,-.085f);
-            var side=Ring(.68f,.117f,-.033f);
-            var top=Ring(.647f,.114f,0);
-            int start=leaves.vertices.Count;
-            leaves.Join(bot,side,2);
-            leaves.Join(side,top,5);
-            leaves.Cap(top,center,0,n);
+        // Construct a complete sector from a circular canister out to the
+        // rotor circumference. The two radial boundaries meet their neighbours.
+        static void Chamber(int n,Geometry rotor,Vector3 hub)
+        {
+            var center=muzzles[n];
+            var axis=(center-hub).normalized;
+            var tangent=Vector3.Cross(Vector3.up,axis);
+            const int steps=12,count=steps*3;
+            var sector=new Vector3[count];
+            float heading=45-Arc*.5f-(n%VlsDrum.PerBank/4)*Arc;
+            for(int i=0;i<steps;i++)
+            {
+                float t=i/(float)steps;
+                sector[i]=Radial(heading+Arc*t)*1.330f;
+                sector[i+steps]=Radial(heading+Arc)*(1.330f*(1-t));
+                sector[i+2*steps]=Radial(heading)*(1.330f*t);
+            }
+            for(int i=0;i<count;i++)sector[i]+=hub-Vector3.up*.024f;
+            Vector3[] Ring(float r,float y)
+            {
+                var points=new Vector3[count];
+                for(int i=0;i<count;i++)
+                {
+                    var dir=sector[i]-center;dir.y=0;
+                    points[i]=center+dir.normalized*r+Vector3.up*y;
+                }
+                return points;
+            }
+            // The broadest stowed fins extend .453 m from the rail. Leave
+            // clearance even at the midpoint of the widest polygon chord.
+            const float bore=.462f;
+            rotor.Join(sector,Ring(.476f,-.024f),4);
+            rotor.Join(Ring(.476f,-.024f),Ring(.472f,-.009f),6);
+            rotor.Join(Ring(.472f,-.009f),Ring(.469f,-.009f),2);
+            rotor.Join(Ring(.469f,-.009f),Ring(.464f,-.085f),1);
+            rotor.Join(Ring(.464f,-.085f),Ring(bore,-.16f),3);
+            rotor.Join(Ring(bore,-.16f),Ring(bore,-5.95f),1);
+            rotor.Cap(Ring(bore,-5.95f),center-Vector3.up*5.95f,0);
+
+            int start=rotor.vertices.Count;
+            var bot=Ring(.466f,-.030f);
+            var edge=Ring(.466f,-.014f);
+            var top=Ring(.452f,0);
+            rotor.Join(bot,edge,2);
+            rotor.Join(edge,top,5);
+            rotor.Cap(top,center,0,n);
             Array.Reverse(bot);
-            leaves.Cap(bot,center-Vector3.up*.085f,3);
-            float sign=Sign(center.x);
-            var a=Point(-sign*.685f,-.52f,.008f);
-            var b=Point(-sign*.685f,.52f,.008f);
-            Vector3 pivot=(a+b)*.5f;
-            hinges[n]=new Hinge{start=start,end=leaves.vertices.Count,pivot=pivot,
-                axis=(b-a).normalized,angle=sign*(92+Atan2(pivot.y-center.y,.685f)*Rad2Deg)};
-            // A pair of hinge knuckles on the inboard edge of each leaf.
-            foreach(float z in new[]{-.365f,.365f})
+            rotor.Cap(bot,center-Vector3.up*.030f,3);
+            var pivot=center+axis*.477f-Vector3.up*.020f;
+            var hinge=new Hinge{start=start,end=rotor.vertices.Count,pivot=pivot-hub,axis=tangent};
+            foreach(float offset in new[]{-.058f,.058f})
             {
-                var p=Point(-sign*.7f,z-.097f,-.035f);
-                var q=Point(-sign*.7f,z+.097f,-.035f);
-                var axis=(q-p).normalized;
-                var up=Vector3.Cross(axis,Vector3.right);
-                Vector3 V(int i)=>.049f*(Cos(PI*i/4)*Vector3.right+Sin(PI*i/4)*up);
+                var p=pivot+tangent*(offset-.046f);
+                var q=pivot+tangent*(offset+.046f);
+                Vector3 V(int i)=>.017f*(Cos(PI*i/4)*Vector3.up+Sin(PI*i/4)*axis);
                 for(int i=0;i<8;i++)
                 {
                     Vector3 u=V(i),v=V(i+1);
-                    frame.Quad(p+u,p+v,q+v,q+u,3);
-                    frame.Tri(q,q+u,q+v,5);
-                    frame.Tri(p,p+v,p+u,5);
+                    rotor.Quad(p+u,p+v,q+v,q+u,3);
+                    rotor.Tri(q,q+u,q+v,5);
+                    rotor.Tri(p,p+v,p+u,5);
                 }
             }
+            // One mechanical status flag per canister. It follows the chamber
+            // through indexing and clears independently during partial rearm.
+            hinge.tab=rotor.vertices.Count;
+            var mark=hub+Radial(heading+3.7f)*1.10f-Vector3.up*.02f;
+            var across=Radial(heading+93.7f)*.032f;
+            var along=Radial(heading+3.7f)*.110f;
+            rotor.Quad(mark+along-across,mark+along+across,mark-along+across,mark-along-across,8);
+            hinges[n]=hinge;
         }
 
         sealed class Geometry
@@ -148,11 +239,11 @@ namespace AirborneCarrier
                 {
                     indices.Add(vertices.Count);
                     vertices.Add(p);normals.Add(normal);
-                    if(stencil<0)uv.Add(new Vector2(32+tint*64,32)/1024f);
+                    if(stencil<0)uv.Add(Tile(32+tint*64,32));
                     else
                     {
-                        Vector3 d=p-muzzles[stencil];
-                        uv.Add(new Vector2(64+128*(stencil%8)+d.x*75,126+116*(stencil/8)+d.z*(75/Aspect))/1024f);
+                        Vector3 d=Quaternion.AngleAxis(Arc*(stencil%VlsDrum.PerBank/4),Vector3.up)*(p-muzzles[stencil]);
+                        uv.Add(Tile(64+128*(stencil%8)+d.x*108,126+116*(stencil/8)+d.z*108));
                     }
                 }
                 Vertex(a);Vertex(b);Vertex(c);
@@ -163,22 +254,45 @@ namespace AirborneCarrier
             }
             internal void Cap(Vector3[] rim,Vector3 center,int tint,int stencil=-1)
             {
-                for(int i=0;i<8;i++)Tri(center,rim[i],rim[(i+1)%8],tint,stencil);
+                for(int i=0;i<rim.Length;i++)Tri(center,rim[i],rim[(i+1)%rim.Length],tint,stencil);
+            }
+            internal void Fairing(Vector3[] outside,Vector3[] inside,int tint)
+            {
+                int count=outside.Length;
+                // Calculate a common tangent on each rim. Keep the four
+                // rectangular corners crisp and the round bearing continuous.
+                Vector3 Normal(int i,bool inner)
+                {
+                    int prev=(i+count-1)%count,next=(i+1)%count;
+                    var tangent=inner?inside[next]-inside[prev]:outside[next]-outside[prev];
+                    return Vector3.Cross(tangent,inside[i]-outside[i]).normalized;
+                }
+                for(int i=0;i<count;i++)
+                {
+                    int j=(i+1)%count,start=vertices.Count;
+                    Quad(outside[i],outside[j],inside[j],inside[i],tint);
+                    normals[start]=normals[start+3]=Normal(i,false);
+                    normals[start+1]=Normal(j,false);
+                    normals[start+2]=normals[start+4]=Normal(j,true);
+                    normals[start+5]=Normal(i,true);
+                }
             }
             internal void Join(Vector3[] outside,Vector3[] inside,int tint)
             {
-                for(int i=0;i<8;i++)
+                for(int i=0;i<outside.Length;i++)
                 {
-                    int j=(i+1)%8;
+                    int j=(i+1)%outside.Length;
                     Quad(outside[i],outside[j],inside[j],inside[i],tint);
                 }
             }
-            internal MeshFilter Mount(AeroPart parent,string label,Material surface)
+            internal MeshFilter Mount(AeroPart parent,string label,Material surface,Vector3 pivot)
             {
-                var node=Native.Point(parent.transform,label,Vector3.zero);
+                var node=Native.Point(parent.transform,label,pivot);
                 node.rotation=Quaternion.identity;
                 var filter=node.gameObject.AddComponent<MeshFilter>();
                 var mesh=new Mesh{name=label};
+                if(vertices.Count>65535)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+                for(int i=0;i<vertices.Count;i++)vertices[i]-=pivot;
                 mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetUVs(0,uv);
                 mesh.SetTriangles(indices,0);mesh.RecalculateBounds();
                 filter.sharedMesh=mesh;
@@ -187,67 +301,126 @@ namespace AirborneCarrier
             }
         }
 
-        // Instance data exists only after the first shot. No per-frame work or
-        // per-cell GameObjects when closed. Multiple rounds may overlap.
-        Mesh animated;
-        Vector3[] positions,normal;
-        float[] motion;
+        // Wheel indexing comes from the same clock that rotates the launch rails.
+        // Clones share their 16 rigid meshes until a firing lid needs to move.
+        // Only that drum then gets an instance, retained through subsequent shots.
+        sealed class Active
+        {
+            readonly int first;
+            internal readonly Mesh mesh;
+            readonly Vector3[] atRest,baseNormals,vertices,normals;
+            readonly Vector2[] uv;
+            readonly float[] openedAt=Enumerable.Repeat(-1f,VlsDrum.Chambers).ToArray();
+            readonly bool[] spent=new bool[VlsDrum.Chambers];
+
+            internal Active(int d,MeshFilter target)
+            {
+                first=d/4*VlsDrum.PerBank+d%4;
+                mesh=Instantiate(target.sharedMesh);
+                mesh.MarkDynamic();target.sharedMesh=mesh;
+                atRest=mesh.vertices;baseNormals=mesh.normals;
+                vertices=(Vector3[])atRest.Clone();normals=(Vector3[])baseNormals.Clone();
+                uv=mesh.uv;
+            }
+            internal void Open(int chamber)=>openedAt[chamber]=Time.time;
+            void Lid(int i,float amount)
+            {
+                var h=hinges[first+4*i];
+                var q=Quaternion.AngleAxis(94*amount,h.axis);
+                for(int j=h.start;j<h.end;j++)
+                {
+                    vertices[j]=h.pivot+q*(atRest[j]-h.pivot);
+                    normals[j]=q*baseNormals[j];
+                }
+            }
+            void Flag(int i,bool empty)
+            {
+                if(spent[i]==empty)return;
+                spent[i]=empty;
+                var h=hinges[first+4*i];
+                var sample=Tile(32+(empty?9:8)*64,32);
+                for(int k=h.tab;k<h.tab+6;k++)uv[k]=sample;
+                mesh.uv=uv;
+            }
+            void Apply()
+            {
+                mesh.vertices=vertices;
+                mesh.normals=normals;
+                mesh.RecalculateBounds();
+            }
+            internal void Reset(int i,bool empty)
+            {
+                if(openedAt[i]>=0){openedAt[i]=-1;Lid(i,0);Apply();}
+                Flag(i,empty);
+            }
+            internal bool Step()
+            {
+                bool moving=false,dirty=false;
+                for(int i=0;i<VlsDrum.Chambers;i++)
+                {
+                    if(openedAt[i]<0)continue;
+                    float age=Time.time-openedAt[i];
+                    if(age>=VlsDrum.OpenTime)Flag(i,true);
+                    if(age>=VlsDrum.LidClosed)openedAt[i]=-1;
+                    else moving=true;
+                    float t=Min(Clamp01(age/(VlsDrum.OpenTime-.04f)),Clamp01((VlsDrum.LidClosed-age)/.31f));
+                    Lid(i,SmoothStep(0,1,t));
+                    dirty=true;
+                }
+                if(dirty)Apply();
+                return moving;
+            }
+        }
+
+        static Active Find(Aircraft a,int bank,int slot,bool create,out VlsArt unit)
+        {
+            unit=null;
+            if(!a||(uint)bank>=4||(uint)slot>=VlsDrum.PerBank||!a.TryGetComponent(out unit))return null;
+            int d=bank*4+slot%4;
+            if(!unit.drums[d])return null;
+            if(!create)return unit.active?[d];
+            if(unit.active==null)unit.active=new Active[Drums];
+            return unit.active[d]??(unit.active[d]=new Active(d,unit.drums[d]));
+        }
+        internal static void Rotate(Aircraft a,int bank,int drum,float angle,float drop)
+        {
+            if(!a||(uint)bank>=4||(uint)drum>=4||!a.TryGetComponent<VlsArt>(out var unit))return;
+            var filter=unit.drums[bank*4+drum];
+            if(filter)filter.transform.SetLocalPositionAndRotation(Pivot(bank,drum)-Vector3.up*drop,
+                Quaternion.AngleAxis(angle,Vector3.up));
+        }
         internal static void Release(Aircraft a,int bank,int slot)
         {
-            if(!a||(uint)bank>=4||(uint)slot>=16||!a.TryGetComponent<VlsArt>(out var unit)||!unit.lids)return;
-            if(!unit.animated)
-            {
-                unit.animated=Instantiate(unit.lids.sharedMesh);
-                unit.animated.MarkDynamic();
-                unit.lids.sharedMesh=unit.animated;
-                unit.positions=(Vector3[])closed.Clone();
-                unit.normal=(Vector3[])closedNormals.Clone();
-                unit.motion=new float[Cells];
-            }
-            unit.motion[16*bank+slot]=.0001f;
+            var wheel=Find(a,bank,slot,true,out var unit);
+            if(wheel==null)return;
+            wheel.Open(slot/4);
             unit.enabled=true;
         }
+        internal static void Restow(Aircraft a,int bank,int slot)
+            =>Find(a,bank,slot,false,out _)?.Reset(slot/4,false);
+        internal static void Spent(Aircraft a,int bank,int slot)
+            =>Find(a,bank,slot,true,out _)?.Reset(slot/4,true);
 
         void LateUpdate()
         {
-            if(!animated){enabled=false;return;}
-            bool running=false,dirty=false;
-            for(int i=0;i<Cells;i++)
-            {
-                float prior=motion[i];
-                if(prior<=0)continue;
-                float age=prior+Time.deltaTime;
-                motion[i]=age>=1.55f?0:age;
-                running|=motion[i]>0;
-                if(prior>=.21f&&age<1.04f)continue;
-                dirty=true;
-                float amount=Min(Clamp01(age/.21f),Clamp01((1.55f-age)/.51f));
-                var h=hinges[i];
-                var turn=Quaternion.AngleAxis(h.angle*SmoothStep(0,1,amount),h.axis);
-                for(int j=h.start;j<h.end;j++)
-                {
-                    positions[j]=h.pivot+turn*(closed[j]-h.pivot);
-                    normal[j]=turn*closedNormals[j];
-                }
-            }
-            if(dirty)
-            {
-                animated.vertices=positions;
-                animated.normals=normal;
-                animated.RecalculateBounds();
-            }
+            bool running=false;
+            if(active!=null)foreach(var rotor in active)if(rotor!=null)running|=rotor.Step();
             enabled=running;
         }
-        void OnDestroy(){if(animated)Destroy(animated);}
+        void OnDestroy()
+        {
+            if(active!=null)foreach(var rotor in active)
+                if(rotor!=null&&rotor.mesh)Destroy(rotor.mesh);
+        }
 
         // Color and wear map with a separate UV tile for each hatch. The paint,
         // inspection marks and safety stencils are in the map rather than decals.
         static Texture2D Stencils()
         {
-            var image=new Texture2D(1024,1024,TextureFormat.RGBA32,true)
-                {name="AC-91 magazine / 01-64",wrapMode=TextureWrapMode.Clamp,anisoLevel=4};
-            var px=new Color32[1024*1024];
-            var swatch=new[]{0x080B0E,0x151A1D,0x22282C,0x3B4349,0x505B61,0x6E787D,0x7A8387};
+            var image=new Texture2D(1024,AtlasHeight,TextureFormat.RGBA32,true)
+                {name="AC-91 magazine / 01-80",wrapMode=TextureWrapMode.Clamp,anisoLevel=4};
+            var px=new Color32[1024*AtlasHeight];
+            var swatch=new[]{0x080B0E,0x151A1D,0x22282C,0x3B4349,0x505B61,0x6E787D,0x7A8387,0xC89C43,0x94A486,0xAB452D};
             Color32 ColorAt(int rgb)=>new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
             for(int y=0;y<68;y++)for(int x=0;x<1024;x++)
                 px[y*1024+x]=ColorAt(swatch[Min(x/64,swatch.Length-1)]);
@@ -268,13 +441,13 @@ namespace AirborneCarrier
                     int streak=random.Next(-1,2);
                     for(int x=-64;x<64;x++)
                     {
-                        int edge=Max(Abs(x),Abs(y));
+                        int edge=RoundToInt(Sqrt(x*x+y*y));
                         int gray=113+variation+random.Next(-4,5)+streak-Clamp(edge-40,0,9)*4;
                         gray-=RoundToInt(9*PerlinNoise(.078f*x+n,.075f*y));
                         px[offset+1024*y+x]=new Color32((byte)gray,(byte)(gray+5),(byte)(gray+8),255);
                     }
                 }
-                int dark=0x394147;
+                int dark=0x283039;
                 for(int i=0;i<2;i++)
                 {
                     var digit=digits[i==0?(n+1)/10:(n+1)%10];
@@ -288,7 +461,7 @@ namespace AirborneCarrier
                     Rect(37*dir,-28,1,56,0x58636D);
                     foreach(int edge in new[]{-1,1})
                     {
-                        int x=dir*36,y=edge*36;
+                        int x=dir*29,y=edge*29;
                         Rect(x-2,y-2,5,5,0x5C686F);
                         Rect(x-1,y-1,3,3,0xACB2B4);
                         Rect(x-1,y,3,1,dark);
@@ -329,7 +502,7 @@ namespace AirborneCarrier
                 for(int i=0;i<faces.Count;i+=3)
                 {
                     Vector3 a=pos[faces[i]],b=pos[faces[i+1]],c=pos[faces[i+2]];
-                    if(Max(a.z,Max(b.z,c.z))<35||Min(a.z,Min(b.z,c.z))>43)continue;
+                    if(Max(a.z,Max(b.z,c.z))<34||Min(a.z,Min(b.z,c.z))>43)continue;
                     roof.Add(i);
                 }
             }
@@ -347,7 +520,7 @@ namespace AirborneCarrier
                     if(u>=-.00001f&&v>=-.00001f&&u+v<=1.00001f)
                         return shape.center.y+a.y*u+b.y*v+c.y*(1-u-v);
                 }
-                throw new InvalidOperationException("VLS cell outside the AC-91 crown");
+                throw new InvalidOperationException($"VLS cell outside the AC-91 crown at {x}, {z}");
             }
             int Split(int a,int b,float t)
             {

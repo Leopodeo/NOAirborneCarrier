@@ -127,14 +127,17 @@ namespace AirborneCarrier
             var token=session=new object();
             try
             {
-                ManifestPanel.OpenPlan(frame,Plan??DefaultPlan(),faction,value=>Finish(token,value),()=>Finish(token,null));
+                var selector=Native.Get<LoadoutSelector>(menu,"loadoutSelector");
+                var equipment=PresetSelectors.Read(selector.GenerateLoadoutFromDropdowns(),Native.Get<Slider>(selector,"fuelLevel").value);
+                ManifestPanel.OpenPlan(frame,Plan??DefaultPlan(),faction,equipment,
+                    (value,fit)=>Finish(token,value,fit),()=>Finish(token,null));
             }
             catch(Exception e)
             {
                 session=null;ManifestPanel.Close();Plugin.Fault(e);
             }
         }
-        static void Finish(object token,string value)
+        static void Finish(object token,string value,PresetSpec equipment=null)
         {
             if(session!=token)return;
             session=null;swallowPause=true;
@@ -142,9 +145,24 @@ namespace AirborneCarrier
             if(value!=null)
             {
                 var changed=Manifest.Decode(value);
-                if(Valid(changed)){Plan=changed;Refresh();}
+                if(Valid(changed))
+                {
+                    if(equipment==null||ApplyKit(equipment)){Plan=changed;Refresh();}
+                    else Operations.Message("AC-91 stores unavailable at this airfield. Hangar unchanged.");
+                }
             }
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(Entry.gameObject);
+        }
+        static bool ApplyKit(PresetSpec equipment)
+        {
+            var selector=Native.Get<LoadoutSelector>(menu,"loadoutSelector");
+            var fuel=Native.Get<Slider>(selector,"fuelLevel");
+            var kit=new Sortie(Plugin.Type,faction,Presets.Custom,equipment);
+            if(!PresetSelectors.Set(selector,fuel,kit))return false;
+            fuel.SetValueWithoutNotify(kit.fuel);
+            selector.UpdateWeapons(true);
+            selector.ChangeFuelLevel();
+            return true;
         }
         static bool Update(AircraftSelectionMenu __instance)
         {
@@ -154,6 +172,7 @@ namespace AirborneCarrier
             Position();
             Entry.interactable=!Operations.Visible&&!pilot.AircraftSpawnPending;
             if(session==null&&!swallowPause)return true;
+            if(ManifestPanel.Naming)return false;
             // Console.Tick handles Escape and picker Back. The native menu
             // checks a held pause binding every frame, including on release.
             bool escape=Input.GetKeyDown(KeyCode.Escape);

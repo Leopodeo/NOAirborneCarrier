@@ -15,9 +15,10 @@ namespace AirborneCarrier
         internal static bool Online=>GameManager.gameState==GameState.Multiplayer;
         internal static bool Allowed=>!Online||Plugin.Private.Value&&!faulted;
         internal static bool Client=>Online&&Spawner.i&&!Spawner.i.IsServer;
-        internal static bool Joined=>!Client||connected;
+        internal static bool Joined=>!Client||connected&&Protocol.Matches(accepted);
         internal static bool CanRequest=>Allowed&&Joined;
         static bool faulted,connected;
+        static Guid accepted;
         static IMessageReceiver serverBus,clientBus;
         static float connectAt,nextSend,expire,lastAck;
         static string status;
@@ -27,6 +28,7 @@ namespace AirborneCarrier
         static readonly Dictionary<ushort,DeckRequest> pending=new Dictionary<ushort,DeckRequest>();
         internal sealed class Peer
         {
+            internal Guid catalogue;
             internal ushort last;
             internal bool known;
             internal float sampleAt;
@@ -43,19 +45,23 @@ namespace AirborneCarrier
             }
         }
         static readonly Dictionary<INetworkPlayer,Peer> clients=new Dictionary<INetworkPlayer,Peer>();
+        internal static bool Subscribed(INetworkPlayer peer)=>peer!=null&&peer.IsConnected&&peer.IsAuthenticated&&
+            clients.TryGetValue(peer,out var slot)&&Protocol.Matches(slot.catalogue);
         internal static void Clear()
         {
             serverBus?.UnregisterHandler<DeckRequest>();
             serverBus?.UnregisterHandler<TankReading>();
             nextReading=0;
             clientBus?.UnregisterHandler<DeckReply>();clientBus?.UnregisterHandler<DeckFrame>();
+            if(clientBus!=null)SupplyCargo.Stop(clientBus);
             if(clientBus!=null)
                 foreach(var ship in Palisade.Fleet)if(ship&&ship.plane&&!ship.plane.IsServer)ship.DropLink();
             leaving=null;serverBus=null;clientBus=null;clients.Clear();pending.Clear();
             // Keep the sequence across handler swaps on the same connection.
             // Otherwise a fresh greeting appears to replay an older order.
             connectAt=nextSend=expire=waitUntil=lastAck=0;status=null;
-            connected=false;tick=0;waiting=default;
+            connected=false;accepted=default;tick=0;waiting=default;
+            Protocol.ResetCatalogue();
         }
         internal static void Tick()
         {
@@ -81,13 +87,14 @@ namespace AirborneCarrier
                     if(clients.Count==0||now<nextSend)return;
                     nextSend=now+.115f;
                     tick++;
-                    foreach(var c in clients.Keys.Where(c=>!c.IsConnected).ToArray())clients.Remove(c);
+                    foreach(var c in clients.Keys.Where(c=>!Subscribed(c)).ToArray())clients.Remove(c);
                     foreach(var ship in Palisade.Fleet)
                     {
                         if(!ship||!ship.plane||!ship.plane.NetworkHQ||ship.bays[0]==null||
                             !ship.Active&&!ship.bays[0].Busy&&!ship.bays[1].Busy)continue;
                         if(tick%8!=0&&ship.bays[0].stage==Stage.Stowed&&ship.bays[1].stage==Stage.Stowed&&
-                            !CramBattery.Firing(ship)&&LaserBattery.TargetId(ship)==0)continue;
+                            !CramBattery.Firing(ship)&&LaserBattery.TargetId(ship)==0&&
+                            (ship.supply==null||ship.supply.DonorId==0&&ship.supply.Level==0))continue;
                         Publish(ship);
                     }
                 }
@@ -99,6 +106,12 @@ namespace AirborneCarrier
                         clientBus=net.Client.MessageHandler;
                         clientBus.RegisterHandler<DeckReply>(Reply,false);
                         clientBus.RegisterHandler<DeckFrame>(Snapshot,false);
+                        SupplyCargo.Listen(clientBus);
+                    }
+                    if(connected&&!Protocol.Matches(accepted))
+                    {
+                        RefuseLink(Protocol.CatalogueError);
+                        connectAt=now;
                     }
                     if(pending.Count>0&&now>expire)
                     {
@@ -120,7 +133,8 @@ namespace AirborneCarrier
                     if(pending.Count==0&&now>connectAt&&(!connected||now-lastAck>2.5f)&&Operations.Local(out _))
                     {
                         connectAt=now+2.5f;
-                        Ask(new DeckRequest(Order.Connect));
+                        var problem=Ask(new DeckRequest(Order.Connect));
+                        if(problem==Protocol.CatalogueError)RefuseLink(problem);
                     }
                     if(connected&&Operations.Local(out var owner))SendReading(owner);
                     ResolveReply();
@@ -151,13 +165,14 @@ namespace AirborneCarrier
             foreach(var peer in clients.Keys)
             {
                 var player=Owner(peer);
-                if(player&&player.HQ==ship.plane.NetworkHQ)peer.Send(frame,Channel.Reliable);
+                if(player&&player.HQ==ship.plane.NetworkHQ&&Subscribed(peer))peer.Send(frame,Channel.Reliable);
             }
         }
         static uint frameSerial;
         internal static string Ask(DeckRequest r)
         {
-            if(!Allowed||!Client||(!connected&&r.order!=Order.Connect)||clientBus==null)return "Private host link unavailable";
+            if(!Allowed||!Client||(!Joined&&r.order!=Order.Connect)||clientBus==null)return "Private host link unavailable";
+            if(!Protocol.Matches(r.catalogue))return Protocol.CatalogueError;
             if(pending.Count>=6)return "Awaiting host";
             if(pending.Values.Any(w=>w.order==r.order&&w.lane==r.lane&&w.unit==r.unit))return "Request pending";
             if(!Operations.Local(out var owner))return "No assigned crew";
@@ -184,11 +199,11 @@ namespace AirborneCarrier
         {
             var pilot=Owner(sender);
             if(!pilot||!pilot.IsServer)return;
-            if(request.order==Order.Connect&&request.version!=Protocol.Version)
+            if(request.order==Order.Connect&&(request.version!=Protocol.Version||!Protocol.Matches(request.catalogue)))
             {
                 clients.Remove(sender);
                 sender.Send(new DeckReply{order=Order.Connect,sequence=request.sequence,version=Protocol.Version,
-                    denial="Requires the same Palisade version"},Channel.Reliable);
+                    denial=request.version!=Protocol.Version?"Requires the same Palisade version":Protocol.CatalogueError},Channel.Reliable);
                 return;
             }
             if(!clients.TryGetValue(sender,out var peer))
@@ -197,9 +212,19 @@ namespace AirborneCarrier
                 peer=new Peer();
             }
             if(!peer.Admit(request,Time.unscaledTime))return;
+            if(request.order!=Order.Connect&&peer.catalogue!=request.catalogue)
+            {
+                clients.Remove(sender);
+                sender.Send(new DeckReply{order=request.order,sequence=request.sequence,version=Protocol.Version,
+                    denial=Protocol.CatalogueError},Channel.Reliable);
+                return;
+            }
             var reply=Process(pilot,request,out var ship);
             // Only a successful greeting subscribes a client to deck frames.
-            if(request.order==Order.Connect&&reply.denial==null)clients[sender]=peer;
+            if(request.order==Order.Connect&&reply.denial==null)
+            {
+                peer.catalogue=request.catalogue;clients[sender]=peer;
+            }
             sender.Send(reply,Channel.Reliable);
             if(ship&&ship.Active&&ship.bays[0]!=null)Publish(ship);
         }
@@ -210,6 +235,7 @@ namespace AirborneCarrier
             try
             {
                 reply.denial=Check(p,r,out ship);
+                if(r.order==Order.Connect&&reply.denial==null)reply.catalogue=Protocol.Catalogue.identity;
                 if(ship)reply.unit=ship.plane.NetId;
                 if(reply.denial==null)nextSend=0;
             }
@@ -248,6 +274,7 @@ namespace AirborneCarrier
         {
             ship=null;
             if(r.version!=Protocol.Version)return "Requires the same Palisade version";
+            if(!Protocol.Matches(r.catalogue))return Protocol.CatalogueError;
             if(!p||!p.IsServer||!p.HQ||!Spawner.i||!Spawner.i.IsServer)return "No assigned crew";
             var invalid=ValidateChoices(r,p.HQ);
             if(invalid!=null)return invalid;

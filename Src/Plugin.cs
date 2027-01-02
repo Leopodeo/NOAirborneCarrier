@@ -11,13 +11,13 @@ using NuclearOption.SavedMission;
 using Mirage;
 using U=UnityEngine.Object;
 
-[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
 [assembly: AssemblyTitle("NOAirborneCarrier — AC-91 Palisade")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("PalisadeChecks")]
 
 namespace AirborneCarrier
 {
-    [BepInPlugin("no.airbornecarrier.palisade","NOAirborneCarrier","1.4.1")]
+    [BepInPlugin("no.airbornecarrier.palisade","NOAirborneCarrier","1.5.1")]
     public sealed class Plugin:BaseUnityPlugin
     {
         internal const string Key="AC91_Palisade";
@@ -32,7 +32,7 @@ namespace AirborneCarrier
         internal static bool IsOurs(Aircraft a)=>a && a.definition && a.definition.jsonKey==Key;
         internal static void InfoLine(string message)=>Instance.Logger.LogInfo(message);
         internal static void Fault(object e)=>Instance.Logger.LogError(e);
-        void Update(){DeckLink.Tick();Operations.Tick();Hands.Tick();Arrival.Update();}
+        void Update(){Wing.Refresh();DeckLink.Tick();Operations.Tick();Hands.Tick();Arrival.Update();}
         void LateUpdate(){MapLaunch.Tick();Arrival.Draw();}
         void OnDestroy(){RunwayManifest.Close();EditorIntegration.Close();ManifestPanel.Close();Arrival.Clear();Hands.Close();MapLaunch.Reset();Operations.Reset();DeckLink.Clear();Mechanics.Clear();}
         private void Awake()
@@ -92,7 +92,15 @@ namespace AirborneCarrier
         static bool UseCoating(Aircraft ___aircraft)=>!IsOurs(___aircraft);
         static void Ready(Unit __instance)
         {
-            if(__instance is Aircraft a&&IsOurs(a))a.GetComponent<Palisade>().Bind();
+            if(!(__instance is Aircraft a))return;
+            if(IsOurs(a))a.GetComponent<Palisade>().Bind();
+            else if(!a.IsServer&&DeckLink.Client&&a.definition&&Wing.Fits(a.definition))
+            {
+                foreach(var ship in Palisade.Fleet)
+                    if(ship&&ship.plane&&ship.plane.NetworkHQ==a.NetworkHQ&&
+                       ship.bays.Any(b=>b!=null&&(b.Point-a.transform.position).sqrMagnitude<35*35))
+                    {Wing.GuestAudio(a);break;}
+            }
         }
         // A nested panel is attached to the next spar. Simple-mode separation
         // consumes a root-relative offset, even for a hit on a child panel.
@@ -132,7 +140,7 @@ namespace AirborneCarrier
                     definition.code="AC-91";
                     definition.bogeyName="Airborne carrier";
                     definition.roleIdentity=new RoleIdentity{antiAir=1f,antiSurface=1f,antiRadar=1f,antiMissile=1f};
-                    definition.description="Twin hangars, 64 vertical launch cells, automatic laser and four rotary guns. Armored center section. Air start at small fields. Approach a friendly lift from behind and below with gear up. Hold Alt to operate the cockpit.";
+                    definition.description="Twin hangars, dorsal resupply lift, 80 rotary launch cells, automatic laser and four rotary guns. Armored center section. Air start at small fields. Approach a friendly lift from behind and below with gear up. Hold Alt to operate the cockpit.";
                     definition.length=149.53f;definition.width=268;definition.height=31.66f;
                     definition.spawnOffset=new Vector3(0,13.89f,0);definition.restRotation=Vector3.zero;
                     definition.radarSize=134;definition.visibleRange=23000;definition.value=475;
@@ -164,6 +172,7 @@ namespace AirborneCarrier
                 __instance.aircraft.Add(Type);
                 Encyclopedia.Lookup.Add(Key,Type);
                 Native.Set(__instance,"aircraftAndVehiclesCache",null);
+                Wing.Refresh(true);
                 Practice.Create();
                 InfoLine("Registered "+Type.unitName+" at "+((INetworkDefinition)Type).LookupIndex+" empty mass "+Type.mass);
             }
